@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "s2",
+      "displayName": "S2 (libounce + libkaihen via devkitPro MSYS2)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/s2",
+      "toolchainFile": "${sourceDir}/cmake/s2.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_DEPENDS_USE_COMPILER": "FALSE"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "s2",
+      "configurePreset": "s2"
+    }
+  ]
+}
