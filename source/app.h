@@ -293,7 +293,8 @@ struct SheetState {
     Spring anim = springSmooth(0);
     bool closing = false;
     int focusIdx = 0;
-    int settingsTab = 0; // SheetSettings category (0 Appearance, 1 Browsing, 2 Security, 3 App)
+    int settingsTab = 0; // SheetSettings category (0 Appearance, 1 Browsing, 2 Security, 3 Connections, 4 App)
+    int connSel = 0;       // selected connection row in Settings > Connections
     Spring tabPill;            // sliding selection pill in the settings sidebar (x = row Y)
     bool tabPillInit = false;
     int settingsTabShown = 0;  // last tab whose content was drawn (transition trigger)
@@ -528,6 +529,8 @@ private:
     void confirmedDelete();
     void requestEmptyTrash();
     void confirmedEmptyTrash();
+    void requestDeleteConnection(int connId);
+    void confirmedDeleteConnection();
     void pasteClipboard(int dstPaneIdx);
     void newFolderIn(int paneIdx);
     void newTextIn(int paneIdx);

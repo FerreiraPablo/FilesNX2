@@ -1,4 +1,5 @@
 #include "app.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -47,7 +48,28 @@ void App::openConfirm(const std::string& title, const std::string& msg, const st
 void App::requestQuit() {
     if (sheet_.closing) return;
     if (sheet_.kind != SheetNone && sheet_.kind != SheetSettings) return;
-    openConfirm("Quit Files?", "Return to the homebrew menu.", "Quit", true, 9200, Loc{}, {}, activePane_);
+    openConfirm(tr("Quit Files?"), tr("Return to the homebrew menu."), tr("Quit"), true, 9200, Loc{}, {}, activePane_);
+}
+
+void App::requestDeleteConnection(int connId) {
+    const FtpConn* c = store_.findConn(connId);
+    if (!c) return;
+    Loc payload;
+    payload.conn = connId;
+    string disp = !c->title.empty() ? c->title : c->host;
+    openConfirm(tr("Delete connection?"),
+                trf("Delete %s? This removes the saved connection. Files on the server are not affected.", disp.c_str()),
+                tr("Delete"), true, 9003, payload, {}, activePane_);
+}
+
+void App::confirmedDeleteConnection() {
+    int id = sheet_.payloadLoc.conn;
+    auto& v = store_.settings.conns;
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const FtpConn& c) { return c.id == id; }), v.end());
+    store_.save();
+    rebuildSideRows();
+    if (sheet_.connSel >= (int)v.size() && sheet_.connSel > 0) sheet_.connSel--;
+    toast(tr("Connection deleted"));
 }
 
 void App::openMenu(float x, float y, const std::vector<MenuItem>& items) {
@@ -68,22 +90,22 @@ void App::openProperties(int paneIdx, int viewIdx) {
     sheet_.kind = SheetProperties;
     sheet_.title = cur.name;
     sheet_.propLines.clear();
-    sheet_.propLines.push_back({"Kind", kindLabel(cur.kind)});
-    if (cur.dir && p.loc.src == Src::Local) sheet_.propLines.push_back({"Size", formatSize(localTotalSize(cur.path)) + " (contents)"});
-    else if (!cur.dir) sheet_.propLines.push_back({"Size", formatSize(cur.size)});
-    sheet_.propLines.push_back({"Modified", formatDateTime((time_t)cur.mtime)});
-    sheet_.propLines.push_back({"Location", p.loc.src == Src::Ftp ? cur.path : cur.path});
+    sheet_.propLines.push_back({tr("Kind"), kindLabel(cur.kind)});
+    if (cur.dir && p.loc.src == Src::Local) sheet_.propLines.push_back({tr("Size"), formatSize(localTotalSize(cur.path)) + tr(" (contents)")});
+    else if (!cur.dir) sheet_.propLines.push_back({tr("Size"), formatSize(cur.size)});
+    sheet_.propLines.push_back({tr("Modified"), formatDateTime((time_t)cur.mtime)});
+    sheet_.propLines.push_back({tr("Location"), p.loc.src == Src::Ftp ? cur.path : cur.path});
     if (p.loc.src == Src::Ftp) {
         const FtpConn* c = store_.findConn(p.loc.conn);
         if (c) {
-            sheet_.propLines.push_back({"Server", c->host + ":" + std::to_string(c->port)});
-            sheet_.propLines.push_back({"Connection", c->title});
+            sheet_.propLines.push_back({tr("Server"), c->host + ":" + std::to_string(c->port)});
+            sheet_.propLines.push_back({tr("Connection"), c->title});
         }
     }
     if (p.loc.src == Src::Trash) {
         TrashMetaInfo meta;
         if (trashReadMeta(store_.trashDir(), cur.path, meta))
-            sheet_.propLines.push_back({"Original", meta.originalPath});
+            sheet_.propLines.push_back({tr("Original"), meta.originalPath});
     }
     sheet_.focusIdx = 0;
     sheet_.anim.snap(0); sheet_.anim.set(1);
@@ -103,27 +125,27 @@ void App::openFtpForm(int connId) {
         sheet_.fields.push_back(f);
     };
     if (existing) {
-        field("title", "Title", existing->title);
-        field("host", "Host", existing->host);
-        field("port", "Port", std::to_string(existing->port));
-        field("user", "Username", existing->user);
-        field("pass", "Password", store_.decryptPass(*existing), true);
-        field("start", "Start Path", existing->startPath);
+        field("title", tr("Title"), existing->title);
+        field("host", tr("Host"), existing->host);
+        field("port", tr("Port"), std::to_string(existing->port));
+        field("user", tr("Username"), existing->user);
+        field("pass", tr("Password"), store_.decryptPass(*existing), true);
+        field("start", tr("Start Path"), existing->startPath);
         sheet_.fPassive = existing->passive;
         sheet_.fFtps = existing->ftps;
         sheet_.fImplicit = existing->ftpsImplicit;
         sheet_.fVerify = existing->verify;
-        sheet_.title = "Edit Connection";
+        sheet_.title = tr("Edit Connection");
     } else {
-        field("title", "Title", "");
+        field("title", tr("Title"), "");
         field("host", "", "");
-        sheet_.fields.back().label = "Host";
-        field("port", "Port", "21");
-        field("user", "Username", "");
-        field("pass", "Password", "", true);
-        field("start", "Start Path", "/");
+        sheet_.fields.back().label = tr("Host");
+        field("port", tr("Port"), "21");
+        field("user", tr("Username"), "");
+        field("pass", tr("Password"), "", true);
+        field("start", tr("Start Path"), "/");
         sheet_.fPassive = true; sheet_.fFtps = false; sheet_.fImplicit = false; sheet_.fVerify = true;
-        sheet_.title = "Add Connection";
+        sheet_.title = tr("Add Connection");
     }
     sheet_.anim.snap(0); sheet_.anim.set(1);
     zone_ = Zone::Sheet;
@@ -145,11 +167,11 @@ void App::submitFtpForm(bool testOnly) {
     std::string start = trim(formField(sheet_, "start"));
     int port = atoi(formField(sheet_, "port").c_str());
     if (!testOnly) {
-        if (title.empty()) { sheet_.formErr = "Give this connection a title."; return; }
-        if (host.empty()) { sheet_.formErr = "Host is required."; return; }
-        if (port < 1 || port > 65535) { sheet_.formErr = "Port must be 1–65535."; return; }
+        if (title.empty()) { sheet_.formErr = tr("Give this connection a title."); return; }
+        if (host.empty()) { sheet_.formErr = tr("Host is required."); return; }
+        if (port < 1 || port > 65535) { sheet_.formErr = tr("Port must be 1-65535."); return; }
     } else {
-        if (host.empty()) { sheet_.formErr = "Host is required for testing."; return; }
+        if (host.empty()) { sheet_.formErr = tr("Host is required for testing."); return; }
         if (port < 1 || port > 65535) port = sheet_.fFtps ? 990 : 21;
     }
     if (start.empty()) start = "/";
@@ -166,7 +188,7 @@ void App::submitFtpForm(bool testOnly) {
 
     if (testOnly) {
         sheet_.testing = true;
-        sheet_.formStatus = "Connecting…";
+        sheet_.formStatus = tr("Connecting…");
         sheet_.formErr.clear();
         auto pend = std::make_shared<PendingList>();
         ftpTestPend_ = pend;
@@ -188,7 +210,7 @@ void App::submitFtpForm(bool testOnly) {
     // Save
     if (sheet_.editConnId >= 0) {
         FtpConn* ex = store_.findConn(sheet_.editConnId);
-        if (!ex) { sheet_.formErr = "Connection no longer exists."; return; }
+        if (!ex) { sheet_.formErr = tr("Connection no longer exists."); return; }
         std::string oldEnc = ex->passEnc;
         *ex = c;
         ex->passEnc = pass.empty() ? oldEnc : store_.encryptPass(pass);
@@ -204,7 +226,7 @@ void App::submitFtpForm(bool testOnly) {
     // navigate to the new connection
     Loc dest; dest.src = Src::Ftp; dest.conn = savedId; dest.path = start;
     navigate(activePane_, dest);
-    toast("Connection saved");
+    toast(tr("Connection saved"));
 }
 
 // ---------------- focus / activation ----------------
@@ -217,12 +239,13 @@ int App::sheetFocusableCount() {
             return (int)sheet_.fields.size() + 4 + btns;
         }
         case SheetSettings: {
-            // 4 category tabs, then the active tab's controls, then Done.
-            int n = 4;
+            // 5 category tabs, then the active tab's controls, then Done.
+            int n = 5;
             switch (sheet_.settingsTab) {
-                case 0: n += 4; break; // theme, accent, text, reduceMotion
+                case 0: n += 5; break; // theme, accent, text, reduceMotion, language
                 case 1: n += 4; break; // showHidden, showNroTitles, showGridSize, openDoubleTap
                 case 2: n += store_.hasPin() ? 3 : 1; break; // pin actions
+                case 3: n += (int)store_.settings.conns.size() + (store_.settings.conns.empty() ? 1 : 3); break; // rows + edit/delete/add
                 default: n += 1; break; // quit
             }
             n += 1; // Done
@@ -248,6 +271,7 @@ void App::sheetActivateFocused() {
                 closeSheet();
                 if (act == 9001) confirmedDelete();
                 else if (act == 9002) confirmedEmptyTrash();
+                else if (act == 9003) confirmedDeleteConnection();
                 else if (act == 9103) closeJsonEditor(true);
                 else if (act == 9200) {
                     persistPanes(); store_.save();
@@ -291,29 +315,32 @@ void App::sheetActivateFocused() {
                 else if (t == 2) sheet_.fImplicit = !sheet_.fImplicit;
                 else sheet_.fVerify = !sheet_.fVerify;
             } else {
+                // Button indices follow the visual order below:
+                // Test | Cancel | Delete (edit only) | Save (primary, last).
                 int b = fi - nf - 4;
+                int nBtn = sheet_.editConnId >= 0 ? 4 : 3;
                 if (b == 0) submitFtpForm(true);
-                else if (b == 1) submitFtpForm(false);
-                else if (b == 2) closeSheet();
-                else if (b == 3) {
+                else if (b == 1) closeSheet();
+                else if (b == 2 && nBtn == 4) {
                     int id = sheet_.editConnId;
                     auto& v = store_.settings.conns;
                     v.erase(std::remove_if(v.begin(), v.end(), [&](const FtpConn& c) { return c.id == id; }), v.end());
                     store_.save(); rebuildSideRows();
-                    closeSheet(); toast("Connection deleted");
-                }
+                    closeSheet(); toast(tr("Connection deleted"));
+                } else if (b == nBtn - 1) submitFtpForm(false);
             }
             break;
         }
         case SheetSettings: {
-            // Focus layout: 0..3 category tabs, then the active tab's controls
-            // (content indices restart at 4 per tab), then Done (last).
+            // Focus layout: 0..4 category tabs, then the active tab's controls
+            // (content indices restart at 5 per tab), then Done (last).
             auto& s = store_.settings;
-            if (fi < 4) { sheet_.settingsTab = fi; break; }
-            int ci = fi - 4;
-            int contentCount = sheet_.settingsTab == 0 ? 4
+            if (fi < 5) { sheet_.settingsTab = fi; break; }
+            int ci = fi - 5;
+            int contentCount = sheet_.settingsTab == 0 ? 5
                                : sheet_.settingsTab == 1 ? 4
                                : sheet_.settingsTab == 2 ? (store_.hasPin() ? 3 : 1)
+                               : sheet_.settingsTab == 3 ? (int)s.conns.size() + (s.conns.empty() ? 1 : 3)
                                                          : 1;
             if (ci >= contentCount) { closeSheet(); break; } // Done
             if (sheet_.settingsTab == 0) {
@@ -321,6 +348,7 @@ void App::sheetActivateFocused() {
                 else if (ci == 1) { s.accent = (s.accent + 1) % kAccentCount; applyTheme(); store_.save(); }
                 else if (ci == 2) { s.textScale = (s.textScale + 1) % 4; applyTheme(); store_.save(); }
                 else if (ci == 3) { s.reduceMotion = !s.reduceMotion; store_.save(); }
+                else if (ci == 4) { s.language = (s.language + 1) % kLangCount; setLanguage(s.language); store_.save(); }
             } else if (sheet_.settingsTab == 1) {
                 if (ci == 0) {
                     s.showHidden = !s.showHidden; store_.save();
@@ -335,17 +363,17 @@ void App::sheetActivateFocused() {
             } else if (sheet_.settingsTab == 2) {
                 if (ci == 0) {
                     std::string pin;
-                    bool ok = showSwkbd("", pin, store_.hasPin() ? "New PIN (4-8 digits)" : "Choose a PIN (4-8 digits)",
+                    bool ok = showSwkbd("", pin, store_.hasPin() ? tr("New PIN (4-8 digits)") : tr("Choose a PIN (4-8 digits)"),
                                         true, true, 8, 4);
                     if (ok && !pin.empty()) {
                         store_.setPin(pin);
                         store_.save();
-                        toast("PIN set — saved passwords re-encrypted");
+                        toast(tr("PIN set — saved passwords re-encrypted"));
                     }
                 } else if (store_.hasPin() && ci == 1) {
                     store_.setPin("");
                     store_.save();
-                    toast("PIN removed");
+                    toast(tr("PIN removed"));
                 } else if (store_.hasPin() && ci == 2) {
                     closeSheet();
                     store_.lock();
@@ -353,6 +381,17 @@ void App::sheetActivateFocused() {
                     lockPin_.clear(); lockErr.clear();
                 }
             } else if (sheet_.settingsTab == 3) {
+                int nc = (int)s.conns.size();
+                if (ci < nc) {
+                    sheet_.connSel = ci;
+                } else if (nc > 0 && ci == nc) {
+                    if (sheet_.connSel >= 0 && sheet_.connSel < nc) openFtpForm(s.conns[sheet_.connSel].id);
+                } else if (nc > 0 && ci == nc + 1) {
+                    if (sheet_.connSel >= 0 && sheet_.connSel < nc) requestDeleteConnection(s.conns[sheet_.connSel].id);
+                } else if (ci == nc + (nc > 0 ? 2 : 0)) {
+                    openFtpForm(-1);
+                }
+            } else if (sheet_.settingsTab == 4) {
                 if (ci == 0) requestQuit();
             }
             break;
@@ -425,8 +464,8 @@ void App::drawSheet() {
             done = ftpTestPend_->done;
             if (done) {
                 sheet_.testing = false;
-                if (ftpTestPend_->ok) { sheet_.formStatus = "Connected — credentials work."; sheet_.formErr.clear(); }
-                else { sheet_.formErr = ftpTestPend_->err.empty() ? "Connection failed." : ftpTestPend_->err; sheet_.formStatus.clear(); }
+                if (ftpTestPend_->ok) { sheet_.formStatus = tr("Connected — credentials work."); sheet_.formErr.clear(); }
+                else { sheet_.formErr = ftpTestPend_->err.empty() ? tr("Connection failed.") : ftpTestPend_->err; sheet_.formStatus.clear(); }
             }
         }
         if (done) ftpTestPend_.reset();
@@ -462,14 +501,11 @@ void App::drawSheet() {
 
 void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
-    float pw = 460, ph = 210;
-    float x = W * 0.5f - pw * 0.5f, y = H * 0.5f - ph * 0.5f + slide;
-    rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 22);
-    rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
+    float pw = 460;
     float tfs = type::title * textFactor_;
-    rend_.drawText(sheet_.title, x + pw * 0.5f, y + sp::s24, fw::semibold, tfs, theme_.label, 1, pw - 48);
-    // message wrapped
     float mfs = type::body * textFactor_;
+    // Message wrapped first: the panel height fits the actual line count
+    // (longer translations must never be truncated or hit the buttons).
     std::vector<std::string> lines;
     {
         std::string msg = sheet_.message, line;
@@ -482,15 +518,20 @@ void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide
             if (rend_.measure(fw::regular, mfs, trial) > pw - 56 && !line.empty()) { lines.push_back(line); line = word; }
             else line = trial;
             pos = sp2 + 1;
-            if (lines.size() > 3) break;
+            if (lines.size() > 6) break;
         }
-        if (!line.empty()) lines.push_back(line);
+        if (!line.empty() && lines.size() <= 6) lines.push_back(line);
     }
-    float ly = y + sp::s24 + tfs + sp::s12;
-    for (auto& ln : lines) { rend_.drawText(ln, x + pw * 0.5f, ly, fw::regular, mfs, theme_.labelSecondary, 1); ly += mfs + 4; }
-
     float bw = 170, bh = 44;
-    float by = y + ph - bh - sp::s20;
+    float ph = sp::s24 + tfs + sp::s16 + (float)lines.size() * (mfs + 6) + sp::s32 + bh + sp::s32;
+    if (ph > H - 40) ph = H - 40;
+    float x = W * 0.5f - pw * 0.5f, y = H * 0.5f - ph * 0.5f + slide;
+    rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 22);
+    rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
+    rend_.drawText(sheet_.title, x + pw * 0.5f, y + sp::s24, fw::semibold, tfs, theme_.label, 1, pw - 48);
+    float ly = y + sp::s24 + tfs + sp::s16;
+    for (auto& ln : lines) { rend_.drawText(ln, x + pw * 0.5f, ly, fw::regular, mfs, theme_.labelSecondary, 1); ly += mfs + 6; }
+    float by = y + ph - bh - sp::s32;
     // Cancel
     {
         float bx = x + pw * 0.5f - bw - sp::s8;
@@ -499,7 +540,7 @@ void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide
         rend_.drawRR(bx, by, bw, bh, rad::pill, focused ? theme_.accentSoft : theme_.panelAlt);
         if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
         float fs = type::headline * textFactor_;
-        rend_.drawText("Cancel", bx + bw * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, theme_.label, 1);
+        rend_.drawText(tr("Cancel"), bx + bw * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, theme_.label, 1);
         if (clicked && br.contains(clickX, clickY)) { closeSheet(); return; }
     }
     // Confirm
@@ -554,102 +595,112 @@ void App::drawMenuSheet(bool clicked, float clickX, float clickY, float slide, f
 
 void App::drawFtpFormSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
-    float pw = 580;
-    float ph = 700;
-    if (ph > H - 40) ph = H - 40;
+    float pw = 620;
+    float ph = H - 16;
+    if (ph > 704) ph = 704;
     float x = W * 0.5f - pw * 0.5f, y = (H - ph) * 0.5f + slide;
     rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 24);
     rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
     float tfs = type::title * textFactor_;
-    rend_.drawText(sheet_.title, x + sp::s32, y + sp::s24, fw::semibold, tfs, theme_.label);
+    rend_.drawText(sheet_.title, x + sp::s32, y + sp::s16, fw::semibold, tfs, theme_.label);
     float sfs = type::caption * textFactor_;
-    rend_.drawText("Saved in Settings · passwords encrypted", x + sp::s32, y + sp::s24 + tfs + 6,
+    rend_.drawText(tr("Saved in Settings · passwords encrypted"), x + sp::s32, y + sp::s16 + tfs * 1.3f + 2,
                    fw::regular, sfs, theme_.labelSecondary);
 
-    float cy = y + sp::s24 + tfs + sp::s32;
+    float cy = y + sp::s16 + tfs * 1.3f + 2 + sfs * 1.3f + sp::s12;
     auto& fields = sheet_.fields;
     for (int i = 0; i < (int)fields.size(); i++) {
         auto& f = fields[i];
-        float rowH = 52;
+        float rowH = 62;
         RectF fieldR{x + sp::s32, cy, pw - sp::s64, rowH};
         bool focused = sheet_.focusIdx == i;
         bool editing = inlineEdit_ && sheet_.activeField == i;
         rend_.drawRR(fieldR.x, fieldR.y, fieldR.w, fieldR.h, rad::medium, theme_.fieldBg);
         if (focused || editing) rend_.drawRROutline(fieldR.x, fieldR.y, fieldR.w, fieldR.h, rad::medium, theme_.accent, focused ? 2.5f : 1.5f);
         float lfs = type::label * textFactor_;
-        rend_.drawText(f.label, fieldR.x + sp::s16, fieldR.y + sp::s8, fw::medium, lfs, theme_.labelSecondary);
         float vfs = type::body * textFactor_;
+        // Center the label+value block vertically in the field so the text
+        // never touches the borders (drawText boxes are ~1.3x font size).
+        float blockH = lfs * 1.3f + 5 + vfs * 1.3f;
+        float padTop = std::max(4.0f, (rowH - blockH) * 0.5f);
+        rend_.drawText(f.label, fieldR.x + sp::s16, fieldR.y + padTop, fw::medium, lfs, theme_.labelSecondary);
         std::string shown = f.value;
         if (f.secret && !editing) { shown.clear(); for (size_t bi = 0; bi < f.value.size(); bi++) shown += "\xE2\x80\xA2"; }
         if (shown.empty()) shown = f.key == "start" ? "/" : "—";
         float maxW = fieldR.w - sp::s32;
-        rend_.drawText(shown, fieldR.x + sp::s16, fieldR.y + sp::s8 + lfs + 2, fw::regular, vfs,
+        float valY = fieldR.y + padTop + lfs * 1.3f + 5;
+        rend_.drawText(shown, fieldR.x + sp::s16, valY, fw::regular, vfs,
                        f.value.empty() ? theme_.labelTertiary : theme_.label, 0, maxW);
         if (editing) {
             float tw = rend_.measure(fw::regular, vfs, shown);
             float cx2 = fieldR.x + sp::s16 + tw + 3;
             float blink = g_reduceMotion ? 1.0f : (fmod(timeSec_, 1.0) < 0.6 ? 1.0f : 0.0f);
-            if (blink) rend_.drawRect(cx2, fieldR.y + sp::s8 + lfs + 2, 2, 18, theme_.accent);
+            if (blink) rend_.drawRect(cx2, valY, 2, 18, theme_.accent);
         }
         if (clicked && fieldR.contains(clickX, clickY)) {
             sheet_.focusIdx = i;
             sheetActivateFocused();
             return;
         }
-        cy += rowH + sp::s12;
+        cy += rowH + sp::s4;
     }
 
     // toggles
     struct Tog { const char* label; bool* val; };
     Tog togs[4] = {
-        {"Passive mode (recommended)", &sheet_.fPassive},
-        {"FTPS (encrypted)", &sheet_.fFtps},
-        {"Implicit FTPS (port 990)", &sheet_.fImplicit},
-        {"Verify certificates", &sheet_.fVerify},
+        {tr("Passive mode (recommended)"), &sheet_.fPassive},
+        {tr("FTPS (encrypted)"), &sheet_.fFtps},
+        {tr("Implicit FTPS (port 990)"), &sheet_.fImplicit},
+        {tr("Verify certificates"), &sheet_.fVerify},
     };
-    for (int ti = 0; ti < 4; ti++) {
-        float rowH = 40;
-        RectF rr{x + sp::s32, cy, pw - sp::s64, rowH};
-        int fi = (int)fields.size() + ti;
-        bool focused = sheet_.focusIdx == fi;
-        if (focused) rend_.drawRR(rr.x, rr.y, rr.w, rr.h, rad::medium, theme_.accentSoft);
-        float fs2 = type::body * textFactor_;
-        rend_.drawText(togs[ti].label, rr.x + sp::s8, rr.y + rowH * 0.5f - fs2 * 0.5f - 1, fw::regular, fs2, theme_.label);
-        // switch
-        float sw2 = 52, sh = 30;
-        float sx = rr.x + rr.w - sw2 - sp::s8, sy = rr.y + (rowH - sh) * 0.5f;
-        bool on = *togs[ti].val;
-        rend_.drawRR(sx, sy, sw2, sh, rad::pill, on ? theme_.success : theme_.bgTertiary);
-        rend_.drawCircleFill(sx + (on ? sw2 - 15 : 15), sy + sh * 0.5f, 12, Color(255,255,255));
-        if (clicked && rr.contains(clickX, clickY)) {
-            sheet_.focusIdx = fi;
-            sheetActivateFocused();
-            return;
+    cy += sp::s4;
+    {
+        float colW = (pw - sp::s64 - sp::s16) * 0.5f;
+        for (int ti = 0; ti < 4; ti++) {
+            float rowH = 44;
+            float tx = x + sp::s32 + (ti % 2) * (colW + sp::s16);
+            float ty = cy + (ti / 2) * (rowH + sp::s12);
+            RectF rr{tx, ty, colW, rowH};
+            int fi = (int)fields.size() + ti;
+            bool focused = sheet_.focusIdx == fi;
+            if (focused) rend_.drawRR(rr.x, rr.y, rr.w, rr.h, rad::medium, theme_.accentSoft);
+            float fs2 = type::label * textFactor_;
+            rend_.drawText(togs[ti].label, rr.x + sp::s8, rr.y + rowH * 0.5f - fs2 * 0.5f - 1, fw::regular, fs2, theme_.label, 0, rr.w - 76);
+            // switch
+            float sw2 = 52, sh = 30;
+            float sx = rr.x + rr.w - sw2 - sp::s8, sy = rr.y + (rowH - sh) * 0.5f;
+            bool on = *togs[ti].val;
+            rend_.drawRR(sx, sy, sw2, sh, rad::pill, on ? theme_.success : theme_.bgTertiary);
+            rend_.drawCircleFill(sx + (on ? sw2 - 15 : 15), sy + sh * 0.5f, 12, Color(255,255,255));
+            if (clicked && rr.contains(clickX, clickY)) {
+                sheet_.focusIdx = fi;
+                sheetActivateFocused();
+                return;
+            }
         }
-        cy += rowH + sp::s12;
+        cy += 2 * (44 + sp::s12);
     }
 
-    cy += sp::s8;
-    if (!sheet_.formErr.empty()) {
+    // Status slot: fixed height so the buttons below never jump/overlap.
+    {
         float fs2 = type::label * textFactor_;
-        rend_.drawText(sheet_.formErr, x + sp::s32, cy, fw::medium, fs2, theme_.danger, 0, pw - sp::s64);
-        cy += fs2 + 8;
-    } else if (!sheet_.formStatus.empty()) {
-        float fs2 = type::label * textFactor_;
-        rend_.drawText(sheet_.formStatus, x + sp::s32, cy, fw::medium, fs2, theme_.success, 0, pw - sp::s64);
-        cy += fs2 + 8;
+        if (!sheet_.formErr.empty())
+            rend_.drawText(sheet_.formErr, x + sp::s32, cy, fw::medium, fs2, theme_.danger, 0, pw - sp::s64);
+        else if (!sheet_.formStatus.empty())
+            rend_.drawText(sheet_.formStatus, x + sp::s32, cy, fw::medium, fs2, theme_.success, 0, pw - sp::s64);
+        cy += 20;
     }
 
-    // buttons row
+    // buttons row (in flow, below the status slot)
     float bh = 46;
-    float by = y + ph - bh - sp::s24;
+    float by = cy + sp::s12;
     int base = (int)fields.size() + 4;
     struct Btn { const char* label; int idx; bool primary; bool danger; };
     std::vector<Btn> btns;
-    btns.push_back(Btn{"Test", 0, false, false});
-    btns.push_back(Btn{"Save", 1, true, false});
-    btns.push_back(Btn{"Cancel", 2, false, false});
-    if (sheet_.editConnId >= 0) btns.push_back(Btn{"Delete", 3, false, true});
+    btns.push_back(Btn{tr("Test"), 0, false, false});
+    btns.push_back(Btn{tr("Cancel"), 1, false, false});
+    if (sheet_.editConnId >= 0) btns.push_back(Btn{tr("Delete"), 2, false, true});
+    btns.push_back(Btn{tr("Save"), sheet_.editConnId >= 0 ? 3 : 2, true, false});
     float totalW = 0;
     for (auto& b : btns) totalW += rend_.measure(fw::semibold, type::body * textFactor_, b.label) + sp::s40 + sp::s12;
     float bx = x + pw - sp::s32 - totalW;
@@ -685,14 +736,15 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
     rend_.drawRect(x, 0, sbW, H, theme_.bgSecondary);
     rend_.drawRect(x + sbW - 1, 0, 1, H, theme_.separator);
     float tfs = type::title * textFactor_;
-    rend_.drawText("Settings", x + sp::s32, sp::s32, fw::semibold, tfs, theme_.label);
+    rend_.drawText(tr("Settings"), x + sp::s32, sp::s32, fw::semibold, tfs, theme_.label);
 
     struct Tab { const char* label; Icon icon; const char* sub; };
-    static const Tab kTabs[] = {
-        {"Appearance", Icon::Eye, "Theme, accent, text size and motion"},
-        {"Browsing", Icon::Folder, "Hidden files, app titles and grid sizes"},
-        {"Security", Icon::Lock, "PIN protection for saved passwords"},
-        {"App", Icon::Gear, "About and quitting"},
+    const Tab kTabs[] = { // not static: tr() must re-evaluate on language switch
+        {tr("Appearance"), Icon::Eye, tr("Theme, accent, text size and motion")},
+        {tr("Browsing"), Icon::Folder, tr("Hidden files, app titles and grid sizes")},
+        {tr("Security"), Icon::Lock, tr("PIN protection for saved passwords")},
+        {tr("Connections"), Icon::Globe, tr("Saved FTP servers")},
+        {tr("App"), Icon::Gear, tr("About and quitting")},
     };
     float tabY = sp::s32 + tfs + sp::s48;
     // Sliding selection pill (Spring; snaps under Reduce Motion) + content
@@ -709,7 +761,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
             sheet_.settingsTabShown = sheet_.settingsTab;
         }
     }
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         float rowH = 60;
         RectF rr{x + sp::s16, tabY, sbW - sp::s32, rowH};
         bool active = sheet_.settingsTab == i;
@@ -775,6 +827,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
             sheet_.focusIdx = fi;
             if (fi == 4) { s.themeMode = oi; applyTheme(); }
             else if (fi == 6) { s.textScale = oi; applyTheme(); }
+            else if (fi == 8) { s.language = oi; setLanguage(oi); }
             store_.save();
             return true;
         }
@@ -819,9 +872,9 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
     };
 
     if (sheet_.settingsTab == 0) {
-        cy = rowLabel("Appearance", "Light, dark, or follow the console theme");
-        if (segmented({"Auto", "Light", "Dark"}, s.themeMode, 4)) return;
-        cy = rowLabel("Accent Color", nullptr);
+        cy = rowLabel(tr("Appearance"), tr("Light, dark, or follow the console theme"));
+        if (segmented({tr("Auto"), tr("Light"), tr("Dark")}, s.themeMode, 4)) return;
+        cy = rowLabel(tr("Accent Color"), nullptr);
         {
             float cyRow = cy;
             float d = 20;
@@ -840,36 +893,92 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
             focusRing(area, 5);
             cy = cyRow + d * 2 + sp::s16;
         }
-        cy = rowLabel("Text Size", nullptr);
-        if (segmented({"Small", "Medium", "Large", "Extra Large"}, s.textScale, 6)) return;
-        if (toggleRow("Reduce Motion", s.reduceMotion, 7)) return;
+        cy = rowLabel(tr("Text Size"), nullptr);
+        if (segmented({tr("Small"), tr("Medium"), tr("Large"), tr("Extra Large")}, s.textScale, 6)) return;
+        if (toggleRow(tr("Reduce Motion"), s.reduceMotion, 7)) return;
+        cy = rowLabel(tr("Language"), nullptr);
+        if (segmented({"English", "Español", "Français", "Português"}, s.language, 8)) return;
     } else if (sheet_.settingsTab == 1) {
-        if (toggleRow("Show Hidden Files", s.showHidden, 4)) return;
-        if (toggleRow("Show App Titles (.nro)", s.showNroTitles, 5)) return;
-        if (toggleRow("Show File Size (Grid)", s.showGridSize, 6)) return;
-        if (toggleRow("Open Items with Double Tap on Touch", s.openDoubleTap, 7)) return;
+        if (toggleRow(tr("Show Hidden Files"), s.showHidden, 4)) return;
+        if (toggleRow(tr("Show App Titles (.nro)"), s.showNroTitles, 5)) return;
+        if (toggleRow(tr("Show File Size (Grid)"), s.showGridSize, 6)) return;
+        if (toggleRow(tr("Open Items with Double Tap on Touch"), s.openDoubleTap, 7)) return;
     } else if (sheet_.settingsTab == 2) {
-        if (actionRow(store_.hasPin() ? "Change PIN" : "Set PIN", 4, false,
-                      store_.hasPin() ? "Unlocked" : "Protect saved passwords")) return;
+        if (actionRow(store_.hasPin() ? tr("Change PIN") : tr("Set PIN"), 4, false,
+                      store_.hasPin() ? tr("Unlocked") : tr("Protect saved passwords"))) return;
         if (store_.hasPin()) {
-            if (actionRow("Remove PIN", 5, true)) return;
-            if (actionRow("Lock Now", 6)) return;
+            if (actionRow(tr("Remove PIN"), 5, true)) return;
+            if (actionRow(tr("Lock Now"), 6)) return;
         }
+    } else if (sheet_.settingsTab == 3) {
+        auto& conns = s.conns;
+        if (conns.empty()) {
+            float fs = type::body * textFactor_;
+            rend_.drawText(tr("No connections yet"), cx0, cy, fw::regular, fs, theme_.labelSecondary, 0);
+            cy += fs + sp::s24;
+        } else {
+            if (sheet_.connSel >= (int)conns.size()) sheet_.connSel = (int)conns.size() - 1;
+            if (sheet_.connSel < 0) sheet_.connSel = 0;
+            if (sheet_.focusIdx >= 5 && sheet_.focusIdx < 5 + (int)conns.size())
+                sheet_.connSel = sheet_.focusIdx - 5;
+            // Windowed list (max 4 visible rows) so many connections cannot
+            // overflow into the buttons/Done below; window follows selection.
+            const int kVisible = 4;
+            int nc = (int)conns.size();
+            int start = std::max(0, std::min(sheet_.connSel, std::max(0, nc - kVisible)));
+            if (sheet_.connSel >= start + kVisible) start = sheet_.connSel - kVisible + 1;
+            int end = std::min(nc, start + kVisible);
+            float fs = type::body * textFactor_;
+            float sfs2 = type::caption * textFactor_;
+            for (int i = start; i < end; i++) {
+                float rowH = 64;
+                RectF rr{cx0, cy, cw, rowH};
+                if (i == sheet_.connSel)
+                    rend_.drawRR(rr.x, rr.y, rr.w, rr.h, rad::medium, theme_.selectionFill);
+                // Center the title/subtitle block vertically in the row.
+                float blockH = fs + 6 + sfs2;
+                float ty = rr.y + (rowH - blockH) * 0.5f;
+                string ttl = conns[i].title.empty() ? conns[i].host : conns[i].title;
+                rend_.drawText(ttl, rr.x + sp::s16, ty, fw::semibold, fs, theme_.label, 0, rr.w - sp::s32);
+                string sub = conns[i].host + ":" + std::to_string(conns[i].port) +
+                             (conns[i].user.empty() ? string() : " · " + conns[i].user);
+                rend_.drawText(sub, rr.x + sp::s16, ty + fs + 6, fw::regular, sfs2, theme_.labelSecondary, 0, rr.w - sp::s32);
+                focusRing(rr, 5 + i);
+                cy += rowH + sp::s12;
+                if (clicked && rr.contains(clickX, clickY)) {
+                    sheet_.focusIdx = 5 + i;
+                    sheet_.connSel = i;
+                    return;
+                }
+            }
+            if (end < nc) {
+                rend_.drawText(trf("+%d more", nc - end), cx0, cy + 2, fw::regular, sfs2, theme_.labelSecondary, 0);
+                cy += sfs2 + sp::s8;
+            }
+            cy += sp::s8;
+        }
+        int base = 5 + (int)conns.size();
+        if (!conns.empty()) {
+            if (actionRow(tr("Edit"), base, false, conns[sheet_.connSel].title.empty() ? nullptr : conns[sheet_.connSel].title.c_str())) return;
+            if (actionRow(tr("Delete"), base + 1, true)) return;
+            base += 2;
+        }
+        if (actionRow(tr("Add Connection"), base, false)) return;
     } else {
-        if (actionRow("Quit Files", 4, true, "Return to homebrew menu")) return;
+        if (actionRow(tr("Quit Files"), 5, true, tr("Return to homebrew menu"))) return;
     }
 
     // close button bottom-right
     {
         float bw = 130, bh = 42;
-        float bx = x + W - sp::s32 - bw, by = H - bh - sp::s24;
+        float bx = x + W - sp::s32 - bw, by = H - bh - sp::s32;
         RectF br{bx, by, bw, bh};
         int fi = sheetFocusableCount() - 1;
         bool focused = sheet_.focusIdx == fi;
         rend_.drawRR(bx, by, bw, bh, rad::pill, focused ? theme_.accentSoft : theme_.panelAlt);
         if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
         float fs2 = type::body * textFactor_;
-        rend_.drawText("Done", bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, theme_.label, 1);
+        rend_.drawText(tr("Done"), bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, theme_.label, 1);
         if (clicked && br.contains(clickX, clickY)) closeSheet();
     }
 }
@@ -877,7 +986,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
 void App::drawPropertiesSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
     float pw = 500;
-    float ph = 150 + (float)sheet_.propLines.size() * 34;
+    float ph = 172 + (float)sheet_.propLines.size() * 38;
     float x = W * 0.5f - pw * 0.5f, y = H * 0.5f - ph * 0.5f + slide;
     rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 22);
     rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
@@ -888,43 +997,50 @@ void App::drawPropertiesSheet(bool clicked, float clickX, float clickY, float sl
         float fs = type::label * textFactor_;
         rend_.drawText(kv.first, x + sp::s32, ly, fw::medium, fs, theme_.labelSecondary);
         float vs = type::body * textFactor_;
-        rend_.drawText(kv.second, x + pw * 0.45f, ly - 2, fw::regular, vs, theme_.label, 0, pw * 0.5f - sp::s32);
-        ly += 34;
+        rend_.drawText(kv.second, x + pw * 0.45f, ly - 1, fw::regular, vs, theme_.label, 0, pw * 0.5f - sp::s32);
+        ly += 38;
     }
     float bw = 130, bh = 42;
-    float bx = x + pw - sp::s32 - bw, by = y + ph - bh - sp::s20;
+    float bx = x + pw - sp::s32 - bw, by = y + ph - bh - sp::s32;
     RectF br{bx, by, bw, bh};
     bool focused = sheet_.focusIdx == 0;
     rend_.drawRR(bx, by, bw, bh, rad::pill, focused ? theme_.accentSoft : theme_.accent);
     if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
     float fs2 = type::body * textFactor_;
-    rend_.drawText("Done", bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2,
+    rend_.drawText(tr("Done"), bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2,
                    focused ? theme_.accent : Color(255,255,255), 1);
     if (clicked && br.contains(clickX, clickY)) closeSheet();
 }
 
 void App::drawJobsSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
-    float pw = 620, ph = 560;
+    float pw = 620, ph = 640;
     if (ph > H - 40) ph = H - 40;
     float x = W * 0.5f - pw * 0.5f, y = (H - ph) * 0.5f + slide;
     rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 24);
     rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
     float tfs = type::title * textFactor_;
-    rend_.drawText("Transfers", x + sp::s32, y + sp::s24, fw::semibold, tfs, theme_.label);
+    rend_.drawText(tr("Transfers"), x + sp::s32, y + sp::s24, fw::semibold, tfs, theme_.label);
     auto snap = jobs_.snapshot();
     float cy = y + sp::s24 + tfs + sp::s20;
     if (snap.empty()) {
         float fs = type::body * textFactor_;
         rend_.drawIcon(Icon::Download, x + pw * 0.5f, cy + 60, 44, theme_.labelTertiary);
-        rend_.drawText("No transfers yet", x + pw * 0.5f, cy + 100, fw::semibold, fs, theme_.label, 1);
-        rend_.drawText("Copy, move, upload and download jobs appear here.",
+        rend_.drawText(tr("No transfers yet"), x + pw * 0.5f, cy + 100, fw::semibold, fs, theme_.label, 1);
+        rend_.drawText(tr("Copy, move, upload and download jobs appear here."),
                        x + pw * 0.5f, cy + 128, fw::regular, type::label * textFactor_, theme_.labelSecondary, 1);
     }
+    // Display order: active jobs first (snapshot order, matching the cancel
+    // focus mapping), then most recently finished. Overflow is summarized
+    // with "+N more" instead of silently hiding rows behind the Done button.
+    std::vector<std::shared_ptr<Job>> disp;
+    for (auto& j : snap) if (!j->done) disp.push_back(j);
+    for (int i = (int)snap.size() - 1; i >= 0; i--) if (snap[i]->done) disp.push_back(snap[i]);
     int focusSeen = -1;
-    for (auto& j : snap) {
+    int shownJobs = 0;
+    for (auto& j : disp) {
         float rowH = 76;
-        if (cy + rowH > y + ph - sp::s24) break;
+        if (cy + rowH > y + ph - 92) break;
         float fs = type::body * textFactor_;
         rend_.drawText(j->title, x + sp::s32, cy, fw::semibold, fs, theme_.label, 0, pw - 180);
         std::string status = j->status;
@@ -947,18 +1063,24 @@ void App::drawJobsSheet(bool clicked, float clickX, float clickY, float slide) {
             rend_.drawRR(bx, by, bw, bh, rad::pill, focused ? theme_.accentSoft : theme_.panelAlt);
             if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
             float bfs = type::label * textFactor_;
-            rend_.drawText("Cancel", bx + bw * 0.5f, by + bh * 0.5f - bfs * 0.5f - 1, fw::semibold, bfs, theme_.danger, 1);
+            rend_.drawText(tr("Cancel"), bx + bw * 0.5f, by + bh * 0.5f - bfs * 0.5f - 1, fw::semibold, bfs, theme_.danger, 1);
             if (clicked && br.contains(clickX, clickY)) { j->cancel = true; return; }
         }
         cy += rowH + sp::s12;
+        shownJobs++;
+    }
+    if ((int)disp.size() > shownJobs) {
+        char mb[32];
+        snprintf(mb, sizeof(mb), "+%d more", (int)disp.size() - shownJobs);
+        rend_.drawText(mb, x + sp::s32, cy + 2, fw::regular, type::caption * textFactor_, theme_.labelSecondary, 0);
     }
     // close
     float bw = 130, bh = 42;
-    float bx = x + pw - sp::s32 - bw, by = y + ph - bh - sp::s20;
+    float bx = x + pw - sp::s32 - bw, by = y + ph - bh - sp::s32;
     RectF br{bx, by, bw, bh};
     rend_.drawRR(bx, by, bw, bh, rad::pill, theme_.panelAlt);
     float fs2 = type::body * textFactor_;
-    rend_.drawText("Done", bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, theme_.label, 1);
+    rend_.drawText(tr("Done"), bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, theme_.label, 1);
     if (clicked && br.contains(clickX, clickY)) closeSheet();
 }
 
