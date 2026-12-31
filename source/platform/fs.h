@@ -65,20 +65,7 @@ bool ftpUpload(const FtpConn& conn, const string& pass, const string& localPath,
                const string& remotePath, string& err, Progress* prog);
 string ftpUrlFor(const FtpConn& conn, const string& remotePath);
 
-// ---------- .nro metadata / launch (local files) ----------
-struct NroMeta {
-    bool valid = false;       // header + asset header parsed
-    bool is32bit = false;     // A32 entry point (needs hbl32-style loader; unsupported here)
-    string name, author, version;
-    unsigned long long iconOffset = 0, iconSize = 0; // absolute file offset of embedded icon
-};
-bool nroParseMeta(const string& path, NroMeta& out);
-bool nroReadIcon(const string& path, const NroMeta& meta, vector<unsigned char>& out);
-// Arms the resident hbloader to load this .nro next (envSetNextLoad) and
-// sets applet exit mode so exiting hands over to the loader. The caller
-// should then quit the app cleanly; when the launched app exits, the
-// loader reloads Files. Returns false with err set when unsupported.
-bool nroLaunch(const string& path, string& err);
+// (.nro metadata/launch lives in formats/formats_nro.cpp, declared in formats.h)
 
 // ---------- Jobs ----------
 struct Job {

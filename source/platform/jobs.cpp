@@ -1,0 +1,333 @@
+#include "fs.h"
+#include "i18n.h"
+#include <algorithm>
+#include <cstring>
+#include <minizip/unzip.h>
+
+namespace fx {
+// ================= Jobs =================
+void JobRunner::init() {
+    if (running_) return;
+    stopFlag_ = false; running_ = true;
+    worker_ = std::thread([this]() { loop(); });
+}
+void JobRunner::shutdown() {
+    stopFlag_ = true;
+    if (worker_.joinable()) worker_.join();
+    running_ = false;
+}
+int JobRunner::enqueue(std::shared_ptr<Job> job) {
+    std::lock_guard<std::mutex> lk(m_);
+    job->id = nextId_++;
+    queue_.push(job);
+    all_.push_back(job);
+    return job->id;
+}
+vector<std::shared_ptr<Job>> JobRunner::snapshot() {
+    std::lock_guard<std::mutex> lk(m_);
+    return all_;
+}
+void JobRunner::pruneDone(int) {
+    std::lock_guard<std::mutex> lk(m_);
+    vector<std::shared_ptr<Job>> keep;
+    int removed = 0;
+    for (auto& j : all_) {
+        if (j->done && removed < 3 && (int)all_.size() > 4) { removed++; continue; }
+        keep.push_back(j);
+    }
+    // keep all non-done; limit history
+    if (keep.size() > 12) keep.erase(keep.begin(), keep.begin() + (keep.size() - 12));
+    all_ = keep;
+}
+void JobRunner::loop() {
+    while (!stopFlag_) {
+        std::shared_ptr<Job> job;
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            if (!queue_.empty()) { job = queue_.front(); queue_.pop(); }
+        }
+        if (!job) { std::this_thread::sleep_for(std::chrono::milliseconds(60)); continue; }
+        runJob(*job);
+    }
+}
+
+// transfer helpers operating on jobs
+static bool transferLocalToFtp(Job& job, const string& srcPath, const string& dstRemoteDir,
+                               const FtpConn* conn, string& err, Progress& prog) {
+    Entry st;
+    if (!localStat(srcPath, st)) { err = tr("Source not found."); return false; }
+    string dstPath = joinPath(dstRemoteDir, st.name);
+    if (!st.dir) {
+        return ftpUpload(*conn, job.passDst, srcPath, dstPath, err, &prog);
+    }
+    string e2;
+    if (!ftpMkdir(*conn, job.passDst, dstPath, e2)) { /* may exist */ }
+    vector<Entry> items;
+    if (!localList(srcPath, items, err)) return false;
+    for (auto& ch : items) {
+        if (prog.cancelled()) { err = tr("Cancelled."); return false; }
+        if (!transferLocalToFtp(job, ch.path, dstPath, conn, err, prog)) return false;
+    }
+    return true;
+}
+static bool transferFtpToLocal(Job& job, const Entry& entry, const string& dstLocalDir,
+                               const FtpConn* conn, string& err, Progress& prog) {
+    string dstPath = joinPath(dstLocalDir, entry.name);
+    if (!entry.dir) {
+        return ftpDownload(*conn, job.passSrc, entry.path, uniquePath(dstPath).empty() ? dstPath : dstPath, err, &prog);
+    }
+    if (!ensureDir(dstPath)) { err = tr("Cannot create folder on SD."); return false; }
+    vector<Entry> items;
+    if (!ftpList(*conn, job.passSrc, entry.path, items, err)) return false;
+    for (auto& ch : items) {
+        if (prog.cancelled()) { err = tr("Cancelled."); return false; }
+        if (!transferFtpToLocal(job, ch, dstPath, conn, err, prog)) return false;
+    }
+    return true;
+}
+
+static bool extractZipFile(const string& zipPath, const string& destDir, Job& job, string& err) {
+    unzFile uf = unzOpen(zipPath.c_str());
+    if (!uf) { err = tr("Could not open archive."); return false; }
+    ensureDir(destDir);
+    long long total = 0;
+    if (unzGoToFirstFile(uf) == UNZ_OK) {
+        do {
+            unz_file_info info;
+            if (unzGetCurrentFileInfo(uf, &info, nullptr, 0, nullptr, 0, nullptr, 0) == UNZ_OK)
+                total += (long long)info.uncompressed_size;
+        } while (unzGoToNextFile(uf) == UNZ_OK);
+    }
+    long long done = 0;
+    if (unzGoToFirstFile(uf) != UNZ_OK) {
+        unzClose(uf);
+        err = tr("Archive is empty or invalid.");
+        return false;
+    }
+    char fname[1024];
+    do {
+        if (job.cancel) { err = tr("Cancelled."); unzClose(uf); return false; }
+        unz_file_info info;
+        if (unzGetCurrentFileInfo(uf, &info, fname, sizeof(fname), nullptr, 0, nullptr, 0) != UNZ_OK) continue;
+        string name = fname;
+        for (char& ch : name) if (ch == '\\') ch = '/';
+        // Zip-slip protection: reject absolute paths and parent traversal.
+        bool bad = false;
+        if (!name.empty() && name[0] == '/') bad = true;
+        {
+            size_t pos = 0;
+            while (pos <= name.size()) {
+                size_t slash = name.find('/', pos);
+                string comp = name.substr(pos, slash == string::npos ? slash : slash - pos);
+                if (comp == "..") bad = true;
+                if (comp.find(':') != string::npos) bad = true;
+                if (slash == string::npos) break;
+                pos = slash + 1;
+            }
+        }
+        if (bad) continue;
+        string rel = name;
+        while (startsWith(rel, "./")) rel = rel.substr(2);
+        if (rel.empty()) continue;
+        string outPath = joinPath(destDir, rel);
+        bool isDir = !name.empty() && name.back() == '/';
+        if (isDir) { ensureDir(outPath); continue; }
+        string parent = dirNameOf(outPath);
+        if (!parent.empty()) ensureDir(parent);
+        if (unzOpenCurrentFile(uf) != UNZ_OK) continue;
+        FILE* out = fopen(outPath.c_str(), "wb");
+        if (!out) {
+            unzCloseCurrentFile(uf);
+            unzClose(uf);
+            err = tr("Could not write extracted file.");
+            return false;
+        }
+        unsigned char buf[32768];
+        bool okf = true;
+        int nread = 0;
+        while ((nread = unzReadCurrentFile(uf, buf, sizeof(buf))) > 0) {
+            if (job.cancel) { okf = false; err = tr("Cancelled."); break; }
+            if (fwrite(buf, 1, (size_t)nread, out) != (size_t)nread) { okf = false; err = tr("Disk full or write error."); break; }
+            done += nread;
+            job.pct = total > 0 ? (float)((double)done / (double)total) : -1.0f;
+            job.status = "Extracting " + name;
+        }
+        fclose(out);
+        unzCloseCurrentFile(uf);
+        if (!okf) { unlink(outPath.c_str()); unzClose(uf); return false; }
+        if (nread < 0) { err = tr("Corrupt archive entry."); unzClose(uf); return false; }
+    } while (unzGoToNextFile(uf) == UNZ_OK);
+    unzClose(uf);
+    return true;
+}
+
+void JobRunner::runJob(Job& job) {
+    if (job.kind == Job::Extract) {
+        string err;
+        bool ok = true;
+        string zipPath = job.extractZip;
+        string tmpZip;
+        bool cleanup = false;
+        job.status = "Extracting " + (job.items.empty() ? string("archive") : job.items[0].name);
+        if (job.srcLoc.src == Src::Ftp) {
+            extern const FtpConn* jobResolveConn(int id);
+            const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
+            if (!conn || job.items.empty()) {
+                ok = false; err = "Connection not found.";
+            } else {
+                ensureDir(job.cacheDir);
+                tmpZip = job.cacheDir + "extract_tmp.zip";
+                zipPath = tmpZip;
+                cleanup = true;
+                Progress prog; prog.cancelFlag = &job.cancel;
+                ok = ftpDownload(*conn, job.passSrc, job.items[0].path, tmpZip, err, &prog);
+            }
+        }
+        if (ok) ok = extractZipFile(zipPath, job.extractDest, job, err);
+        if (cleanup) unlink(tmpZip.c_str());
+        job.pct = ok ? 1.0f : job.pct;
+        job.done = true;
+        job.failed = !ok;
+        job.error = err;
+        job.status = ok ? "Done" : (err.empty() ? "Failed" : err);
+        return;
+    }
+    Progress prog;
+    prog.cancelFlag = &job.cancel;
+    string err;
+    bool ok = true;
+    if (job.kind == Job::EmptyTrash) {
+        job.status = "Emptying Trash…";
+        vector<Entry> items;
+        if (trashList(job.trashDir, items, err)) {
+            int doneN = 0;
+            for (auto& it : items) {
+                if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
+                string e2;
+                if (!trashDeleteItem(job.trashDir, it.path, e2)) { ok = false; if (err.empty()) err = e2; }
+                doneN++;
+                job.pct = items.empty() ? 1.0f : (float)doneN / (float)items.size();
+            }
+        }
+    } else if (job.kind == Job::DeleteItems) {
+        job.status = tr("Deleting…");
+        if (job.srcLoc.src == Src::Ftp) {
+            extern const FtpConn* jobResolveConn(int id);
+            const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
+            if (!conn) { ok = false; err = "Connection not found."; }
+            else {
+                for (auto& it : job.items) {
+                    if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
+                    string e2;
+                    if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { ok = false; err = e2; break; }
+                }
+            }
+            job.done = true; job.failed = !ok; job.error = err; job.status = ok ? "Done" : err;
+            return;
+        }
+        for (auto& it : job.items) {
+            if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
+            string e2;
+            if (job.srcLoc.src == Src::Local) {
+                if (job.toTrash) { if (!trashMoveIn(job.trashDir, it.path, e2)) { ok = false; err = e2; } }
+                else if (!localRemoveRecursive(it.path, e2)) { ok = false; err = e2; }
+            } else if (job.srcLoc.src == Src::Trash) {
+                // handled by size computed in UI (caller passes trashDir) — permanent
+                if (!trashDeleteItem(job.trashDir, it.path, e2)) { ok = false; err = e2; }
+            } else if (job.srcLoc.src == Src::Ftp) {
+                // conn resolved by caller through passSrc host encoding? handled in UI via dstLoc.conn
+                ok = false; err = "FTP delete needs a connection."; break;
+            }
+            if (!ok) break;
+        }
+    } else {
+        // Transfer
+        job.status = job.moveMode ? tr("Moving…") : tr("Copying…");
+        // resolve conns via thread-local? conns passed through Loc conn ids resolved by UI into pass fields,
+        // but we need FtpConn objects: apps embeds them in Job via globals set at enqueue — see runJobFtp below.
+        // To keep fs.cpp self-contained we re-resolve through a UI-provided registry:
+        extern const FtpConn* jobResolveConn(int id);
+        // NOTE: implemented in app.cpp via a global registry pointer.
+        const FtpConn* srcConn = job.srcLoc.src == Src::Ftp ? jobResolveConn(job.srcLoc.conn) : nullptr;
+        const FtpConn* dstConn = job.dstLoc.src == Src::Ftp ? jobResolveConn(job.dstLoc.conn) : nullptr;
+        long long total = 0;
+        for (auto& it : job.items) {
+            if (job.srcLoc.src == Src::Local) total += localTotalSize(it.path);
+            else total += it.size;
+        }
+        prog.totalBytes = total;
+        int idx = 0;
+        for (auto& it : job.items) {
+            if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
+            job.status = string(job.moveMode ? "Moving " : "Copying ") + it.name;
+            string dstDir = job.dstLoc.path;
+            string e2;
+            bool itemOk = true;
+            if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Local) {
+                string dstPath = joinPath(dstDir, it.name);
+                if (dstPath == it.path) { idx++; continue; }
+                dstPath = uniquePath(dstPath);
+                Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total; sub.totalBytes = total;
+                // localCopyRecursive updates prog.doneBytes directly; feed it a shim via sub then merge
+                Progress shim; shim.cancelFlag = &job.cancel;
+                itemOk = localCopyRecursive(it.path, dstPath, e2, &shim);
+                prog.doneBytes += shim.doneBytes;
+                if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
+            } else if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Ftp && dstConn) {
+                Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
+                itemOk = transferLocalToFtp(job, it.path, dstDir, dstConn, e2, sub);
+                prog.doneBytes = sub.doneBytes;
+                if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
+            } else if (job.srcLoc.src == Src::Ftp && job.dstLoc.src == Src::Local && srcConn) {
+                string dstPath = joinPath(dstDir, it.name);
+                if (it.dir) ensureDir(dstPath);
+                Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
+                itemOk = transferFtpToLocal(job, it, dstDir, srcConn, e2, sub);
+                prog.doneBytes = sub.doneBytes;
+                // FTP->local always copies: the remote source is kept.
+            } else if (job.srcLoc.src == Src::Ftp && job.dstLoc.src == Src::Ftp && srcConn && dstConn) {
+                if (job.srcLoc.conn == job.dstLoc.conn) {
+                    string to = joinPath(dstDir, it.name);
+                    itemOk = ftpRename(*srcConn, job.passSrc, it.path, to, e2);
+                } else {
+                    // via temp cache file
+                    string tmp = job.cacheDir + it.name;
+                    ensureDir(job.cacheDir);
+                    Progress sub; sub.cancelFlag = &job.cancel;
+                    itemOk = ftpDownload(*srcConn, job.passSrc, it.path, tmp, e2, &sub);
+                    if (itemOk) itemOk = ftpUpload(*dstConn, job.passDst, tmp, joinPath(dstDir, it.name), e2, &sub);
+                    unlink(tmp.c_str());
+                    // Cross-server FTP->FTP always copies: source is kept.
+                }
+            } else {
+                itemOk = false; e2 = "Unsupported transfer.";
+            }
+            if (!itemOk) { ok = false; err = e2; break; }
+            idx++;
+            job.pct = total > 0 ? (float)((double)prog.doneBytes / (double)total)
+                                : (job.items.empty() ? 1.0f : (float)idx / (float)job.items.size());
+            if (total == 0) job.pct = (float)idx / (float)job.items.size();
+        }
+        prog.pct = job.pct;
+    }
+    job.pct = ok ? 1.0f : job.pct;
+    job.done = true;
+    job.failed = !ok;
+    job.error = err;
+    job.status = ok ? "Done" : (err.empty() ? "Failed" : err);
+}
+
+// FTP delete support: UI enqueues DeleteItems with srcLoc Ftp; handle here via registry too.
+extern const FtpConn* jobResolveConn(int id);
+bool ftpDeleteViaJob(Job& job, string& err) {
+    const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
+    if (!conn) { err = "Connection not found."; return false; }
+    for (auto& it : job.items) {
+        if (job.cancel) { err = tr("Cancelled."); return false; }
+        string e2;
+        if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { err = e2; return false; }
+    }
+    return true;
+}
+
+} // namespace fx

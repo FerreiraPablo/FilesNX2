@@ -1,5 +1,6 @@
 #include "app.h"
 #include "audio.h"
+#include "formats.h"
 #include "i18n.h"
 #include <SDL_image.h>
 #include "stb_image.h" // declarations only (implementation lives in viewer.cpp)
