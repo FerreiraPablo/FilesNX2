@@ -122,7 +122,7 @@ struct Settings {
     bool showNroTitles = false; // show .nro nacp titles instead of filenames (default: filenames)
     bool showGridSize = true;   // show file size under the name in grid view
     bool openDoubleTap = true;  // touch: double-tap opens items (single tap selects)
-    bool selectLongPressOnly = false; // touch: drag anywhere scrolls; selection/file-drag only via long-press
+    bool selectLongPressOnly = true;  // touch: drag anywhere scrolls; selection/file-drag only via long-press (default on)
     bool skipTrash = false;       // local deletes are permanent immediately; Trash is never filled
     int language = 0;           // 0 en, 1 es, 2 fr, 3 pt (see i18n.h Lang)
     int splitCount = 1;

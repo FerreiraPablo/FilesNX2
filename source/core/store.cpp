@@ -129,7 +129,7 @@ void Store::load() {
     s.showNroTitles = getB("showNroTitles", false);
     s.showGridSize = getB("showGridSize", true);
     s.openDoubleTap = getB("openDoubleTap", true);
-    s.selectLongPressOnly = getB("selectLongPressOnly", false);
+    s.selectLongPressOnly = getB("selectLongPressOnly", true);
     s.skipTrash = getB("skipTrash", false);
     s.language = getI("language", 0);
     s.splitCount = getI("splitCount", 1);

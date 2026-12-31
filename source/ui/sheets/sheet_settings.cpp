@@ -188,11 +188,16 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         cy = rowLabel(tr("Language"), nullptr);
         if (segmented({"English", "Español", "Français", "Português"}, s.language, 9)) return;
     } else if (sheet_.settingsTab == 1) {
-        if (toggleRow(tr("Show Hidden Files"), s.showHidden, 5)) return;
-        if (toggleRow(tr("Show App Titles (.nro)"), s.showNroTitles, 6)) return;
-        if (toggleRow(tr("Show File Size (Grid)"), s.showGridSize, 7)) return;
-        if (toggleRow(tr("Open Items with Double Tap on Touch"), s.openDoubleTap, 8)) return;
-        if (toggleRow(tr("Select on long press only"), s.selectLongPressOnly, 9)) return;
+        if (toggleRow(tr("Show Hidden Files"), s.showHidden, 5,
+                      tr("Also show files and folders whose names start with a dot."))) return;
+        if (toggleRow(tr("Show App Titles (.nro)"), s.showNroTitles, 6,
+                      tr("Show the app's own name instead of the .nro filename in listings."))) return;
+        if (toggleRow(tr("Show File Size (Grid)"), s.showGridSize, 7,
+                      tr("Show each file's size under its name in grid view."))) return;
+        if (toggleRow(tr("Open Items with Double Tap on Touch"), s.openDoubleTap, 8,
+                      tr("Single tap selects; double-tap opens. Turn off to open with a single tap."))) return;
+        if (toggleRow(tr("Select on long press only"), s.selectLongPressOnly, 9,
+                      tr("Drag anywhere to scroll. Press and hold still to select or drag items."))) return;
         if (toggleRow(tr("Delete permanently, skip Trash"), s.skipTrash, 10,
                       tr("Items bypass Trash and are erased right away. They can't be restored later."))) return;
     } else if (sheet_.settingsTab == 2) {
