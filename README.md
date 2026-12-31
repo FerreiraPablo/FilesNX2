@@ -9,13 +9,18 @@ with machine-readable [`docs/tokens.json`](docs/tokens.json).
 
 ## Screenshots
 
-Console captures (light and dark themes, rubber-band multi-select):
+Console captures (light and dark themes, rubber-band multi-select,
+media player, homebrew launcher):
 
 | Light | Dark |
 | --- | --- |
 | ![Grid view, light theme](docs/shots/grid-light.png) | ![Grid view, dark theme](docs/shots/grid-dark.png) |
 
 ![Rubber-band multi-select](docs/shots/rubber-band-select.png)
+
+![Media player](docs/shots/media-player.png)
+
+![Homebrew launcher with embedded .nro icons](docs/shots/homebrew-launcher.png)
 
 ## Features
 
