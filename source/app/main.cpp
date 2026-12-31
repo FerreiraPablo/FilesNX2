@@ -2,6 +2,7 @@
 #include <SDL_image.h>
 #include <SDL_ttf.h>
 #include "app.h"
+#include "ftp_client.h"
 #include <cstdio>
 #include <sys/stat.h>
 
@@ -14,7 +15,7 @@ u32 __nx_fs_num_sessions = 8;
 // hbloader (back to the homebrew menu / default load), 1 = pop straight to
 // HOME. Strong C definition overrides libounce's weak BSS default (Sphaira
 // pattern); quit and .nro launch both set it to 0 explicitly before exiting
-// (see ui/sheet_core.cpp act 9200 and nroLaunch in formats/formats_nro.cpp).
+// (see ui/sheets/sheet_core.cpp act 9200 and nroLaunch in formats/formats_nro.cpp).
 extern "C" u32 __nx_applet_exit_mode = 0;
 
 // Horizon services come up before main() (libnx calls these from its own

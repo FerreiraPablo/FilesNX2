@@ -1,4 +1,4 @@
-#include "fs.h"
+#include "ftp_client.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cstdio>
@@ -16,6 +16,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <map>
+#include <mutex>
 #include <minizip/unzip.h>
 #ifdef __SWITCH__
 #include <switch.h>

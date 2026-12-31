@@ -1,5 +1,6 @@
 #include "connection.h"
 #include "fs.h"
+#include "jobs.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cstring>

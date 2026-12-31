@@ -1,5 +1,6 @@
 #include "app.h"
 #include "connection.h"
+#include "ftp_client.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,7 @@ void App::submitFtpForm(bool testOnly) {
             const FtpConn* ex = store_.findConn(cc.id);
             if (ex && pw.empty()) pw = store_.decryptPass(*ex);
         }
-        if (cc.resolvedIp.empty()) cc.resolvedIp = resolveHostIp(cc.host); // main thread (see platform/ftp.cpp)
+        if (cc.resolvedIp.empty()) cc.resolvedIp = resolveHostIp(cc.host); // main thread (see platform/connections/ftp_client.cpp)
         std::thread([pend, cc, pw]() {
             std::string err;
             bool ok = providerForConn(cc)->test(cc, pw, err);

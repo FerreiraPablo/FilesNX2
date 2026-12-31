@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "core.h"
 #include "fs.h"
+#include "jobs.h"
 #include "render.h"
 #include "states.h"
 #include <SDL.h>
@@ -491,7 +492,7 @@ private:
     void drawViewer();
     void viewerPointer(int kind, float x, float y);
 
-    // audio player (ui/viewer_audio.cpp; engine/decoders in media/audio.cpp)
+    // audio player (ui/ui/viewers/viewer_audio.cpp; engine/decoders in media/audio.cpp)
     bool loadAudioTrack(int idx, bool autoplay);
     void audioNextTrack(bool autoAdvance);
     void audioPrevTrack();

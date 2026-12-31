@@ -1,12 +1,11 @@
 #pragma once
 #include "core.h"
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <queue>
-#include <thread>
 
 namespace fx {
+
+// Local filesystem + trash contract (platform/local_fs.cpp). Remote
+// connections live in platform/connections/ (provider contract in
+// connection.h, FTP client in ftp_client.h); background jobs in jobs.h.
 
 struct Progress {
     float pct = -1;             // 0..1 (current operation), -1 unknown
@@ -48,63 +47,7 @@ bool trashDeleteItem(const string& trashDir, const string& itemName, string& err
 // trash contents, favorites) is preserved.
 void cleanupOrphanFiles(const string& trashDir, const string& cacheDir);
 
-// ---------- FTP (raw BSD sockets; platform/ftp.cpp) ----------
-bool ftpList(const FtpConn& conn, const string& pass, const string& remotePath,
-             vector<Entry>& out, string& err);
-bool ftpTest(const FtpConn& conn, const string& pass, string& err);
-void networkPreInit(); // pre-main (userAppInit): socket+nifm init, no logging
-void ensureNetworkInit(); // call on the main thread at startup (traces init results)
-void ensureNetworkExit(); // call on the main thread at shutdown
-string resolveHostIp(const string& host); // main-thread only (libnx DNS crashes off-thread)
-bool ftpMkdir(const FtpConn& conn, const string& pass, const string& remotePath, string& err);
-bool ftpRename(const FtpConn& conn, const string& pass, const string& from, const string& to, string& err);
-bool ftpDeleteRecursive(const FtpConn& conn, const string& pass, const Entry& entry, string& err);
-bool ftpDownload(const FtpConn& conn, const string& pass, const string& remotePath,
-                 const string& localPath, string& err, Progress* prog);
-bool ftpUpload(const FtpConn& conn, const string& pass, const string& localPath,
-               const string& remotePath, string& err, Progress* prog);
-string ftpUrlFor(const FtpConn& conn, const string& remotePath);
-
 // (.nro metadata/launch lives in formats/formats_nro.cpp, declared in formats.h)
-
-// ---------- Jobs ----------
-struct Job {
-    int id = 0;
-    string title;
-    float pct = -1;
-    bool done = false, failed = false, cancel = false;
-    string error, status;
-    enum Kind { Transfer, DeleteItems, EmptyTrash, Extract } kind = Transfer;
-    std::string extractZip;    // local path to archive (Local source)
-    std::string extractDest;   // local destination directory
-    // transfer payloads (passwords resolved at enqueue time)
-    Loc srcLoc, dstLoc;
-    bool moveMode = false;      // move vs copy
-    bool toTrash = false;       // local delete -> trash
-    vector<Entry> items;
-    string passSrc, passDst;
-    string trashDir;
-    string cacheDir;
-};
-
-class JobRunner {
-public:
-    void init();
-    void shutdown();
-    int enqueue(std::shared_ptr<Job> job);
-    vector<std::shared_ptr<Job>> snapshot();
-    void pruneDone(int keepRecentSeconds = 20);
-
-private:
-    std::mutex m_;
-    std::queue<std::shared_ptr<Job>> queue_;
-    vector<std::shared_ptr<Job>> all_;
-    std::thread worker_;
-    bool running_ = false;
-    bool stopFlag_ = false;
-    int nextId_ = 1;
-    void loop();
-    void runJob(Job& job);
-};
+// (FTP client contract: connections/ftp_client.h; jobs: jobs.h.)
 
 } // namespace fx

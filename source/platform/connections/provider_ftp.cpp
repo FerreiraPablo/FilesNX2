@@ -1,9 +1,10 @@
 #include "connection.h"
+#include "ftp_client.h"
 
 namespace fx {
 namespace {
 
-// FTP provider: delegates to the raw-socket FTP client in ftp.cpp
+// FTP provider: delegates to the raw-socket FTP client (connections/ftp_client.cpp)
 // (free functions declared in fs.h).
 class FtpProvider : public IConnectionProvider {
 public:

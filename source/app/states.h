@@ -11,11 +11,11 @@ namespace fx {
 // Viewer/editor component states (contract: formats/formats.h). Each UI
 // handler component owns exactly one struct here and implements matching
 // App methods in its own module:
-//   ViewerState -> ui/viewer_image.cpp   (image viewer + crop editor)
-//   AudioState  -> ui/viewer_audio.cpp   (audio player UI; engine in media/)
-//   TextState   -> ui/viewer_text.cpp    (plain-text reader)
-//                  + ui/viewer_markdown.cpp (Markdown parse/render)
-//   JsonState   -> ui/editor_json.cpp    (JSON tree editor)
+//   ViewerState -> ui/viewers/viewer_image.cpp   (image viewer + crop editor)
+//   AudioState  -> ui/viewers/viewer_audio.cpp   (audio player UI; engine in media/)
+//   TextState   -> ui/viewers/viewer_text.cpp    (plain-text reader)
+//                  + ui/viewers/viewer_markdown.cpp (Markdown parse/render)
+//   JsonState   -> ui/viewers/editor_json.cpp    (JSON tree editor)
 
 struct RectF {
     float x = 0, y = 0, w = 0, h = 0;

@@ -8,9 +8,9 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 TARGET		:=	FileExplorerPremium
 BUILD		:=	build
-SOURCES		:=	source source/app source/core source/platform source/render source/ui source/media source/formats
+SOURCES		:=	source source/app source/core source/platform source/platform/connections source/render source/ui source/ui/browser source/ui/input source/ui/sheets source/ui/viewers source/media source/formats
 DATA		:=	data
-INCLUDES	:=	include source source/app source/core source/platform source/render source/ui source/media source/formats
+INCLUDES	:=	include source source/app source/core source/platform source/platform/connections source/render source/ui source/ui/browser source/ui/input source/ui/sheets source/ui/viewers source/media source/formats
 ROMFS		:=	romfs
 
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE

@@ -13,8 +13,13 @@ target_include_directories(FileExplorerPremium PRIVATE
     ${CMAKE_SOURCE_DIR}/source/app
     ${CMAKE_SOURCE_DIR}/source/core
     ${CMAKE_SOURCE_DIR}/source/platform
+    ${CMAKE_SOURCE_DIR}/source/platform/connections
     ${CMAKE_SOURCE_DIR}/source/render
     ${CMAKE_SOURCE_DIR}/source/ui
+    ${CMAKE_SOURCE_DIR}/source/ui/browser
+    ${CMAKE_SOURCE_DIR}/source/ui/input
+    ${CMAKE_SOURCE_DIR}/source/ui/sheets
+    ${CMAKE_SOURCE_DIR}/source/ui/viewers
     ${CMAKE_SOURCE_DIR}/source/media
     ${CMAKE_SOURCE_DIR}/source/formats
     ${CMAKE_SOURCE_DIR}/third_party

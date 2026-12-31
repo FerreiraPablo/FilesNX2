@@ -1,4 +1,5 @@
 #include "app.h"
+#include "jobs.h"
 #include "i18n.h"
 
 // Archive format handler (contract: formats.h): ZIP extraction enqueue.

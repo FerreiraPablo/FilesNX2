@@ -1,10 +1,11 @@
 #include "app.h"
 #include "connection.h"
+#include "ftp_client.h"
 #include "audio.h"
 #include "formats.h"
 #include "i18n.h"
 #include <SDL_image.h>
-#include "stb_image.h" // declarations only (implementation lives in viewer.cpp)
+#include "stb_image.h" // declarations only (implementation lives in ui/viewers/viewer_image.cpp)
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

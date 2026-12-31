@@ -9,14 +9,14 @@ class App;
 // Each file kind is handled by an independent UI component module that
 // exposes the same App-method quintet (open*/draw*/ *Pointer/update*/close*/
 // finishClose*) plus its state struct in app/states.h:
-//   image viewer/editor  ui/viewer_image.cpp     ViewerState
-//   audio player         ui/viewer_audio.cpp     AudioState (engine: media/)
-//   text reader          ui/viewer_text.cpp      TextState
-//   Markdown renderer    ui/viewer_markdown.cpp  (used by the text reader)
-//   JSON editor          ui/editor_json.cpp      JsonState
+//   image viewer/editor  ui/viewers/viewer_image.cpp     ViewerState
+//   audio player         ui/viewers/viewer_audio.cpp     AudioState (engine: media/)
+//   text reader          ui/viewers/viewer_text.cpp      TextState
+//   Markdown renderer    ui/viewers/viewer_markdown.cpp  (used by the text reader)
+//   JSON editor          ui/viewers/editor_json.cpp      JsonState
 //   archive extraction   formats/archive_extract.cpp
 //   .nro launch          formats/formats_nro.cpp
-// Shared document loading (local/remote) lives in ui/doc_io.*, and remote
+// Shared document loading (local/remote) lives in ui/viewers/doc_io.*, and remote
 // access goes through platform/connection.h providers — components never
 // depend on a protocol directly.
 //
