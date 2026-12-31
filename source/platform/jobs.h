@@ -8,6 +8,19 @@
 // Namespace mirrors the directory: platform/.
 namespace fx::platform {
 
+// One resolved transfer item: the conflict-dialog plan for a single entry.
+// destName defaults to entry.name; overwrite replaces an existing dest
+// file; merge folds a folder into the existing dest folder; skip drops it.
+struct TransferItem {
+    Entry entry;
+    string destName;
+    bool overwrite = false;
+    bool merge = false;
+    bool skip = false;
+    Entry dstEntry;        // existing destination snapshot (conflict dialog, FTP replace)
+    bool hasDst = false;
+};
+
 // ---------- Background jobs (platform/jobs.cpp) ----------
 // One worker thread runs queued transfers/deletes/extractions. Jobs carry
 // resolved credentials (passwords resolved at enqueue time) and Loc
@@ -26,6 +39,7 @@ struct Job {
     bool moveMode = false;      // move vs copy
     bool toTrash = false;       // local delete -> trash
     vector<Entry> items;
+    vector<TransferItem> transferItems; // resolved plan when conflicts were dialogued; empty = legacy naming
     string passSrc, passDst;
     string trashDir;
     string cacheDir;

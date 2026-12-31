@@ -95,6 +95,7 @@ int App::sheetFocusableCount() {
             return n;
         }
         case SheetProperties: return 1;
+        case SheetConflict: return 4; // primary, rename, cancel, apply-all check
         case SheetJobs: {
             int n = 0;
             for (auto& j : jobs_.snapshot()) if (!j->done) n++;
@@ -240,6 +241,11 @@ void App::sheetActivateFocused() {
             break;
         }
         case SheetProperties: closeSheet(); break;
+        case SheetConflict: {
+            if (fi == 3) sheet_.conflict.applyAll = !sheet_.conflict.applyAll;
+            else resolveConflict(std::max(0, std::min(2, fi)));
+            break;
+        }
         case SheetJobs: {
             auto snap = jobs_.snapshot();
             int seen = -1;
@@ -260,6 +266,7 @@ void App::handleSheetPad(uint64_t down) {
     // update anim handled in draw
     if (down & HidNpadButton_B) {
         if (sheet_.kind == SheetFtpForm && inlineEdit_) { inlineEdit_ = false; inlineTarget_ = nullptr; SDL_StopTextInput(); return; }
+        if (sheet_.kind == SheetConflict) { resolveConflict(2); return; } // B = Cancel this item
         closeSheet();
         return;
     }
@@ -337,6 +344,7 @@ void App::drawSheet() {
         case SheetSettings: drawSettingsSheet(clicked, clickX, clickY, slide); break;
         case SheetProperties: drawPropertiesSheet(clicked, clickX, clickY, slide); break;
         case SheetJobs: drawJobsSheet(clicked, clickX, clickY, slide); break;
+        case SheetConflict: drawConflictSheet(clicked, clickX, clickY, slide); break;
         default: break;
     }
 }

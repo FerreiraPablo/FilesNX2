@@ -47,7 +47,7 @@ void App::onEvent(const SDL_Event& e) {
             if (sheet_.kind != SheetNone) {
                 SDL_Keycode k = e.key.keysym.sym;
                 if (sheet_.closing) break;
-                if (k == SDLK_ESCAPE) { closeSheet(); break; }
+                if (k == SDLK_ESCAPE) { if (sheet_.kind == SheetConflict) resolveConflict(2); else closeSheet(); break; }
                 if (k == SDLK_UP) { sheet_.focusIdx = std::max(0, sheet_.focusIdx - 1); break; }
                 if (k == SDLK_DOWN) { sheet_.focusIdx = std::min(std::max(0, sheetFocusableCount() - 1), sheet_.focusIdx + 1); break; }
                 if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { sheetActivateFocused(); break; }

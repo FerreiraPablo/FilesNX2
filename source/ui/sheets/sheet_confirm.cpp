@@ -11,9 +11,15 @@ namespace fx {
 
 void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
-    float pw = 460;
     float tfs = type::title * textFactor_;
     float mfs = type::body * textFactor_;
+    // Buttons size to their (possibly long) translated labels; the panel
+    // widens to fit both instead of clipping text.
+    float fsBtn = type::headline * textFactor_;
+    float bwCancel = std::max(150.0f, rend_.measure(fw::semibold, fsBtn, tr("Cancel")) + 52);
+    float bwConfirm = std::max(150.0f, rend_.measure(fw::semibold, fsBtn, sheet_.confirmLabel) + 52);
+    float pw = std::max(460.0f, bwCancel + bwConfirm + sp::s16 + sp::s64);
+    if (pw > W - 32) pw = W - 32;
     // Message wrapped first: the panel height fits the actual line count
     // (longer translations must never be truncated or hit the buttons).
     std::vector<std::string> lines;
@@ -32,7 +38,7 @@ void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide
         }
         if (!line.empty() && lines.size() <= 6) lines.push_back(line);
     }
-    float bw = 170, bh = 44;
+    float bh = 44;
     float ph = sp::s24 + tfs + sp::s16 + (float)lines.size() * (mfs + 6) + sp::s32 + bh + sp::s32;
     if (ph > H - 40) ph = H - 40;
     float x = W * 0.5f - pw * 0.5f, y = H * 0.5f - ph * 0.5f + slide;
@@ -44,25 +50,25 @@ void App::drawConfirmSheet(bool clicked, float clickX, float clickY, float slide
     float by = y + ph - bh - sp::s32;
     // Cancel
     {
-        float bx = x + pw * 0.5f - bw - sp::s8;
-        RectF br{bx, by, bw, bh};
+        float bx = x + pw * 0.5f - bwCancel - sp::s8;
+        RectF br{bx, by, bwCancel, bh};
         bool focused = sheet_.focusIdx == 0;
-        rend_.drawRR(bx, by, bw, bh, rad::pill, focused ? theme_.accentSoft : theme_.panelAlt);
-        if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
+        rend_.drawRR(bx, by, bwCancel, bh, rad::pill, focused ? theme_.accentSoft : theme_.panelAlt);
+        if (focused) rend_.drawRROutline(bx - 2, by - 2, bwCancel + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
         float fs = type::headline * textFactor_;
-        rend_.drawText(tr("Cancel"), bx + bw * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, theme_.label, 1);
+        rend_.drawText(tr("Cancel"), bx + bwCancel * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, theme_.label, 1, bwCancel - sp::s24);
         if (clicked && br.contains(clickX, clickY)) { closeSheet(); return; }
     }
     // Confirm
     {
         float bx = x + pw * 0.5f + sp::s8;
-        RectF br{bx, by, bw, bh};
+        RectF br{bx, by, bwConfirm, bh};
         bool focused = sheet_.focusIdx == 1;
         Color bgc = sheet_.destructive ? theme_.danger : theme_.accent;
-        rend_.drawRR(bx, by, bw, bh, rad::pill, bgc);
-        if (focused) rend_.drawRROutline(bx - 2, by - 2, bw + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
+        rend_.drawRR(bx, by, bwConfirm, bh, rad::pill, bgc);
+        if (focused) rend_.drawRROutline(bx - 2, by - 2, bwConfirm + 4, bh + 4, rad::pill, theme_.accent, 2.5f);
         float fs = type::headline * textFactor_;
-        rend_.drawText(sheet_.confirmLabel, bx + bw * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, Color(255,255,255), 1);
+        rend_.drawText(sheet_.confirmLabel, bx + bwConfirm * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs, Color(255,255,255), 1, bwConfirm - sp::s24);
         if (clicked && br.contains(clickX, clickY)) { sheet_.focusIdx = 1; sheetActivateFocused(); return; }
     }
     (void)slide;

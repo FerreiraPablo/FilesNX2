@@ -328,6 +328,15 @@ static const TrRow kTable[] = {
     {"Copying ", "Copiando ", "Copie ", "Copiando "},
     {"Moving…", "Moviendo…", "Déplacement…", "Movendo…"},
     {"Copying…", "Copiando…", "Copie…", "Copiando…"},
+    {"File Exists", "El archivo ya existe", "Le fichier existe déjà", "O arquivo já existe"},
+    {"Folder Exists", "La carpeta ya existe", "Le dossier existe déjà", "A pasta já existe"},
+    {"An item with the same name already exists in the destination.", "Ya existe un elemento con el mismo nombre en el destino.", "Un élément du même nom existe déjà à la destination.", "Já existe um item com o mesmo nome no destino."},
+    {"New item", "Elemento nuevo", "Nouvel élément", "Item novo"},
+    {"Existing item", "Elemento existente", "Élément existant", "Item existente"},
+    {"Replace", "Reemplazar", "Remplacer", "Substituir"},
+    {"Merge", "Combinar", "Fusionner", "Mesclar"},
+    {"Do this for all items", "Hacer esto para todos los elementos", "Appliquer à tous les éléments", "Fazer isso para todos os itens"},
+    {"%d of %d", "%d de %d", "%d sur %d", "%d de %d"},
 };
 
 const char* tr(const char* en) {

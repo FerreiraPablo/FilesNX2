@@ -63,10 +63,10 @@ void JobRunner::loop() {
 
 // transfer helpers operating on jobs
 static bool transferLocalToFtp(Job& job, const string& srcPath, const string& dstRemoteDir,
-                               const FtpConn* conn, string& err, Progress& prog) {
+                               const string& destName, const FtpConn* conn, string& err, Progress& prog) {
     Entry st;
     if (!localStat(srcPath, st)) { err = tr("Source not found."); return false; }
-    string dstPath = joinPath(dstRemoteDir, st.name);
+    string dstPath = joinPath(dstRemoteDir, destName);
     if (!st.dir) {
         return providerForConn(*conn)->upload(*conn, job.passDst, srcPath, dstPath, err, &prog);
     }
@@ -76,22 +76,48 @@ static bool transferLocalToFtp(Job& job, const string& srcPath, const string& ds
     if (!localList(srcPath, items, err)) return false;
     for (auto& ch : items) {
         if (prog.cancelled()) { err = tr("Cancelled."); return false; }
-        if (!transferLocalToFtp(job, ch.path, dstPath, conn, err, prog)) return false;
+        if (!transferLocalToFtp(job, ch.path, dstPath, ch.name, conn, err, prog)) return false;
     }
     return true;
 }
 static bool transferFtpToLocal(Job& job, const Entry& entry, const string& dstLocalDir,
-                               const FtpConn* conn, string& err, Progress& prog) {
-    string dstPath = joinPath(dstLocalDir, entry.name);
+                               const string& destName, const FtpConn* conn, string& err, Progress& prog) {
+    string dstPath = joinPath(dstLocalDir, destName);
     if (!entry.dir) {
-        return providerForConn(*conn)->download(*conn, job.passSrc, entry.path, uniquePath(dstPath).empty() ? dstPath : dstPath, err, &prog);
+        return providerForConn(*conn)->download(*conn, job.passSrc, entry.path, dstPath, err, &prog);
     }
     if (!ensureDir(dstPath)) { err = tr("Cannot create folder on SD."); return false; }
     vector<Entry> items;
     if (!providerForConn(*conn)->list(*conn, job.passSrc, entry.path, items, err)) return false;
     for (auto& ch : items) {
         if (prog.cancelled()) { err = tr("Cancelled."); return false; }
-        if (!transferFtpToLocal(job, ch, dstPath, conn, err, prog)) return false;
+        if (!transferFtpToLocal(job, ch, dstPath, ch.name, conn, err, prog)) return false;
+    }
+    return true;
+}
+
+// Same-server folder merge: move each child into the existing dest folder
+// (recursing for subfolders), replacing same-name dest files, then the
+// caller removes the emptied source folder.
+static bool ftpMoveMerge(Job& job, const FtpConn* conn, const string& pass,
+                         const string& srcDir, const string& dstDir, string& err) {
+    vector<Entry> items;
+    if (!providerForConn(*conn)->list(*conn, pass, srcDir, items, err)) return false;
+    for (auto& ch : items) {
+        if (job.cancel) { err = tr("Cancelled."); return false; }
+        string to = joinPath(dstDir, ch.name);
+        if (ch.dir) {
+            string e2;
+            providerForConn(*conn)->mkdir(*conn, pass, to, e2); // may exist
+            if (!ftpMoveMerge(job, conn, pass, ch.path, to, err)) return false;
+            if (!providerForConn(*conn)->removeRecursive(*conn, pass, ch, err)) return false;
+        } else {
+            if (providerForConn(*conn)->rename(*conn, pass, ch.path, to, err)) continue;
+            Entry dstE; dstE.name = ch.name; dstE.path = to; dstE.dir = false;
+            string e2;
+            providerForConn(*conn)->removeRecursive(*conn, pass, dstE, e2);
+            if (!providerForConn(*conn)->rename(*conn, pass, ch.path, to, err)) return false;
+        }
     }
     return true;
 }
@@ -257,23 +283,32 @@ void JobRunner::runJob(Job& job) {
         // NOTE: implemented in app.cpp via a global registry pointer.
         const FtpConn* srcConn = job.srcLoc.src == Src::Remote ? jobResolveConn(job.srcLoc.conn) : nullptr;
         const FtpConn* dstConn = job.dstLoc.src == Src::Remote ? jobResolveConn(job.dstLoc.conn) : nullptr;
+        // Effective items: the dialogued conflict plan when present, else legacy naming.
+        vector<TransferItem> eff;
+        if (!job.transferItems.empty()) eff = job.transferItems;
+        else {
+            for (auto& it0 : job.items) { TransferItem ti; ti.entry = it0; ti.destName = it0.name; eff.push_back(ti); }
+        }
         long long total = 0;
-        for (auto& it : job.items) {
-            if (job.srcLoc.src == Src::Local) total += localTotalSize(it.path);
-            else total += it.size;
+        for (auto& ti0 : eff) {
+            if (ti0.skip) continue;
+            if (job.srcLoc.src == Src::Local) total += localTotalSize(ti0.entry.path);
+            else total += ti0.entry.size;
         }
         prog.totalBytes = total;
         int idx = 0;
-        for (auto& it : job.items) {
+        for (auto& ti : eff) {
+            if (ti.skip) continue;
+            auto& it = ti.entry;
             if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
             job.status = string(job.moveMode ? "Moving " : "Copying ") + it.name;
             string dstDir = job.dstLoc.path;
             string e2;
             bool itemOk = true;
             if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Local) {
-                string dstPath = joinPath(dstDir, it.name);
-                if (dstPath == it.path) { idx++; continue; }
-                dstPath = uniquePath(dstPath);
+                string dstPath = joinPath(dstDir, ti.destName);
+                if (dstPath == it.path) dstPath = uniquePath(dstPath); // same-folder copy: uniquify
+                else if (!ti.overwrite && !ti.merge && fileExists(dstPath)) dstPath = uniquePath(dstPath);
                 Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total; sub.totalBytes = total;
                 // localCopyRecursive updates prog.doneBytes directly; feed it a shim via sub then merge
                 Progress shim; shim.cancelFlag = &job.cancel;
@@ -282,27 +317,36 @@ void JobRunner::runJob(Job& job) {
                 if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
             } else if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Remote && dstConn) {
                 Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
-                itemOk = transferLocalToFtp(job, it.path, dstDir, dstConn, e2, sub);
+                itemOk = transferLocalToFtp(job, it.path, dstDir, ti.destName, dstConn, e2, sub);
                 prog.doneBytes = sub.doneBytes;
                 if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
             } else if (job.srcLoc.src == Src::Remote && job.dstLoc.src == Src::Local && srcConn) {
                 string dstPath = joinPath(dstDir, it.name);
                 if (it.dir) ensureDir(dstPath);
                 Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
-                itemOk = transferFtpToLocal(job, it, dstDir, srcConn, e2, sub);
+                itemOk = transferFtpToLocal(job, it, dstDir, ti.destName, srcConn, e2, sub);
                 prog.doneBytes = sub.doneBytes;
                 // FTP->local always copies: the remote source is kept.
             } else if (job.srcLoc.src == Src::Remote && job.dstLoc.src == Src::Remote && srcConn && dstConn) {
                 if (job.srcLoc.conn == job.dstLoc.conn) {
-                    string to = joinPath(dstDir, it.name);
-                    itemOk = providerForConn(*srcConn)->rename(*srcConn, job.passSrc, it.path, to, e2);
+                    string to = joinPath(dstDir, ti.destName);
+                    if (ti.merge && it.dir) {
+                        providerForConn(*srcConn)->mkdir(*srcConn, job.passSrc, to, e2); // may exist
+                        e2.clear();
+                        itemOk = ftpMoveMerge(job, srcConn, job.passSrc, it.path, to, e2);
+                        if (itemOk) itemOk = providerForConn(*srcConn)->removeRecursive(*srcConn, job.passSrc, it, e2);
+                    } else {
+                        if (ti.overwrite && ti.hasDst)
+                            providerForConn(*dstConn)->removeRecursive(*dstConn, job.passDst, ti.dstEntry, e2);
+                        itemOk = providerForConn(*srcConn)->rename(*srcConn, job.passSrc, it.path, to, e2);
+                    }
                 } else {
                     // via temp cache file
                     string tmp = job.cacheDir + it.name;
                     ensureDir(job.cacheDir);
                     Progress sub; sub.cancelFlag = &job.cancel;
                     itemOk = providerForConn(*srcConn)->download(*srcConn, job.passSrc, it.path, tmp, e2, &sub);
-                    if (itemOk) itemOk = providerForConn(*dstConn)->upload(*dstConn, job.passDst, tmp, joinPath(dstDir, it.name), e2, &sub);
+                    if (itemOk) itemOk = providerForConn(*dstConn)->upload(*dstConn, job.passDst, tmp, joinPath(dstDir, ti.destName), e2, &sub);
                     unlink(tmp.c_str());
                     // Cross-server FTP->FTP always copies: source is kept.
                 }
@@ -312,8 +356,8 @@ void JobRunner::runJob(Job& job) {
             if (!itemOk) { ok = false; err = e2; break; }
             idx++;
             job.pct = total > 0 ? (float)((double)prog.doneBytes / (double)total)
-                                : (job.items.empty() ? 1.0f : (float)idx / (float)job.items.size());
-            if (total == 0) job.pct = (float)idx / (float)job.items.size();
+                                : (eff.empty() ? 1.0f : (float)idx / (float)eff.size());
+            if (total == 0) job.pct = (float)idx / (float)eff.size();
         }
         prog.pct = job.pct;
     }

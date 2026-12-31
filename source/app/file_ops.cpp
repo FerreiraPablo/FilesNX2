@@ -39,30 +39,44 @@ void App::enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entr
         if (!bad) valid.push_back(it);
     }
     if (valid.empty()) return;
-    auto job = std::make_shared<Job>();
-    job->kind = Job::Transfer;
-    job->srcLoc = src;
-    job->dstLoc = dst;
     // Transfers out of an FTP server always copy — never delete the remote
     // source. (Same-server FTP->FTP stays a rename in JobRunner, unchanged.)
     if (src.src == Src::Remote && !(dst.src == Src::Remote && src.conn == dst.conn)) moveMode = false;
-    job->moveMode = moveMode;
-    job->items = valid;
-    job->cacheDir = store_.cacheDir();
-    job->trashDir = store_.trashDir();
-    if (src.src == Src::Remote) {
-        const FtpConn* c = store_.findConn(src.conn);
-        job->passSrc = c ? store_.decryptPass(*c) : "";
+    // Preflight: build the transfer plan and detect destination conflicts.
+    // Conflicts pause the transaction in the conflict dialog (one at a time,
+    // or all at once with "Do this for all items"); no job exists until the
+    // user has decided every conflict.
+    PendingTransfer plan;
+    plan.src = src;
+    plan.dst = dst;
+    plan.move = moveMode;
+    plan.items.reserve(valid.size());
+    plan.conflictDone.assign(valid.size(), 0);
+    int conflicts = 0;
+    for (auto& it : valid) {
+        TransferItem ti;
+        ti.entry = it;
+        ti.destName = it.name;
+        string dstPath = joinPath(dst.path, it.name);
+        bool selfCopy = sameDomain && dstPath == it.path; // copy into own folder: uniquify at run time, not a conflict
+        Entry dstE;
+        if (!selfCopy && destEntryFor(dst, dstPath, it.name, dstE)) {
+            ti.dstEntry = dstE;
+            ti.hasDst = true;
+            conflicts++;
+        }
+        plan.items.push_back(ti);
     }
-    if (dst.src == Src::Remote) {
-        const FtpConn* c = store_.findConn(dst.conn);
-        job->passDst = c ? store_.decryptPass(*c) : "";
+    if (conflicts > 0) {
+        plan.active = true;
+        plan.conflictTotal = conflicts;
+        for (size_t i = 0; i < plan.items.size(); i++)
+            if (plan.items[i].hasDst) { plan.conflictIdx = i; break; }
+        pendingTransfer_ = plan;
+        openConflictSheet(true);
+        return;
     }
-    job->title = (moveMode ? tr("Moving ") : tr("Copying ")) +
-        (valid.size() == 1 ? valid[0].name : std::to_string(valid.size()) + " items");
-    jobs_.enqueue(job);
-    toast(job->title + "…");
-    persistPanes();
+    enqueueTransferJob(src, dst, plan.items, moveMode);
 }
 
 void App::enqueueDelete(const Loc& src, const std::vector<Entry>& items, bool toTrash) {

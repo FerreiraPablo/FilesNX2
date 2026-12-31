@@ -22,6 +22,7 @@ namespace fx {
 // (App, Renderer, Store, Theme) stay in root fx:: because App members are
 // implemented across categories. This brings the jobs runner into scope:
 using platform::JobRunner;
+using platform::TransferItem;
 
 // Rubber-band mapping for overscroll: beyond [0,max] movement is damped.
 inline float rubberizeScroll(float raw, float maxV) {
@@ -127,7 +128,7 @@ struct DragState {
 };
 
 
-enum SheetKind { SheetNone, SheetConfirm, SheetMenu, SheetFtpForm, SheetSettings, SheetProperties, SheetJobs };
+enum SheetKind { SheetNone, SheetConfirm, SheetMenu, SheetFtpForm, SheetSettings, SheetProperties, SheetJobs, SheetConflict };
 
 struct MenuItem {
     std::string label;
@@ -181,6 +182,28 @@ struct SheetState {
     int settingsTabShown = 0;  // last tab whose content was drawn (transition trigger)
     float tabAnimT = 1.0f;     // tab content transition progress 0..1
     int tabAnimDir = 1;
+    // conflict dialog (SheetConflict): current item being resolved
+    struct ConflictInfo {
+        Entry srcEntry, dstEntry;
+        std::string srcPath, dstPath; // display paths
+        bool isDir = false;
+        int remaining = 0, total = 0;
+        bool applyAll = false;        // "Do this for all items" check
+    };
+    ConflictInfo conflict;
+};
+
+// A transfer transaction paused for conflict resolution (app/conflicts.cpp).
+// Items carry the user's per-item decisions; conflictDone tracks which
+// conflicts were already presented.
+struct PendingTransfer {
+    Loc src, dst;
+    bool move = false;
+    bool active = false;
+    std::vector<TransferItem> items;
+    std::vector<char> conflictDone;
+    size_t conflictIdx = 0;
+    int conflictTotal = 0, conflictsDone = 0;
 };
 
 class App {
@@ -262,6 +285,7 @@ private:
     // drag & drop
     DragState drag_;
     ClipState clip_;
+    PendingTransfer pendingTransfer_; // transfer paused at the conflict dialog
 
     // sheets / toasts / lock
     SheetState sheet_;
@@ -406,6 +430,14 @@ private:
     void openContextMenu(int paneIdx, int viewIdx, float x, float y);
     void doMenuAction(int action, int paneIdx, int viewIdx);
     void enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entry>& items, bool moveMode);
+    void enqueueTransferJob(const Loc& src, const Loc& dst, std::vector<TransferItem>& plan, bool moveMode); // app/conflicts.cpp
+    bool destEntryFor(const Loc& dst, const std::string& dstPath, const std::string& name, Entry& out) const;
+    std::string uniquifyDestName(const Loc& dst, const std::string& name, const PendingTransfer& plan) const;
+    std::string displayPathFor(const Loc& loc, const Entry& e) const;
+    void openConflictSheet(bool first);
+    void applyConflictAction(TransferItem& ti, int action); // 0 primary (Replace/Merge), 1 rename, 2 cancel
+    void resolveConflict(int action);
+    void finishPendingTransfer();
     void enqueueDelete(const Loc& src, const std::vector<Entry>& items, bool toTrash);
     void requestDelete(const Loc& src, const std::vector<Entry>& items, bool permanent);
     void confirmedDelete();
@@ -439,6 +471,7 @@ private:
     void handleSheetPad(uint64_t down);
     void drawSheet();
     void drawConfirmSheet(bool clicked, float clickX, float clickY, float slide);
+    void drawConflictSheet(bool clicked, float clickX, float clickY, float slide);
     void drawMenuSheet(bool clicked, float clickX, float clickY, float slide, float alpha);
     void drawFtpFormSheet(bool clicked, float clickX, float clickY, float slide);
     void drawSettingsSheet(bool clicked, float clickX, float clickY, float slide);
