@@ -31,7 +31,9 @@ struct Job {
     float pct = -1;
     bool done = false, failed = false, cancel = false;
     string error, status;
-    enum Kind { Transfer, DeleteItems, EmptyTrash, Extract } kind = Transfer;
+    enum Kind { Transfer, DeleteItems, EmptyTrash, Extract, Update } kind = Transfer;
+    string updateUrl, updateVersion;   // Update jobs (platform/updater.cpp)
+    long long updateSize = 0;
     std::string extractZip;    // local path to archive (Local source)
     std::string extractDest;   // local destination directory
     // transfer payloads (passwords resolved at enqueue time)

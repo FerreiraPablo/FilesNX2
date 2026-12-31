@@ -1,6 +1,7 @@
 #include "connection.h"
 #include "fs.h"
 #include "jobs.h"
+#include "updater.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cstring>
@@ -198,6 +199,31 @@ static bool extractZipFile(const string& zipPath, const string& destDir, Job& jo
 }
 
 void JobRunner::runJob(Job& job) {
+    if (job.kind == Job::Update) {
+        string err;
+        ensureDir(job.cacheDir);
+        string path = job.cacheDir + "update.nro";
+        unlink(path.c_str());
+        job.status = tr("Downloading…");
+        bool ok = httpsDownloadFile(job.updateUrl, path,
+            [&](long long done, long long total) {
+                long long tot = total > 0 ? total : job.updateSize;
+                job.pct = tot > 0 ? (float)done / (float)tot : -1.0f;
+                job.status = trf("Downloading update… %d%%", tot > 0 ? (int)(100.0 * (double)done / (double)tot) : 0);
+            },
+            &job.cancel, err);
+        if (ok && job.updateSize > 0 && fileSizeOf(path) != job.updateSize) {
+            ok = false;
+            err = tr("Downloaded file is incomplete.");
+            unlink(path.c_str());
+        }
+        job.pct = ok ? 1.0f : job.pct;
+        job.done = true;
+        job.failed = !ok;
+        job.error = err;
+        job.status = ok ? "Done" : (err.empty() ? "Failed" : err);
+        return;
+    }
     if (job.kind == Job::Extract) {
         string err;
         bool ok = true;

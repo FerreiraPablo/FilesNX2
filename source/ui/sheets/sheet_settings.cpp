@@ -262,7 +262,11 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         }
         if (actionRow(tr("Add Connection"), base, false)) return;
     } else {
-        if (actionRow(tr("Quit Files"), 5, true, tr("Return to homebrew menu"))) return;
+        {
+            std::string verSub = trf("Current version %s", platform::currentAppVersion().c_str());
+            if (actionRow(tr("Check for Updates"), 5, false, verSub.c_str())) return;
+        }
+        if (actionRow(tr("Quit Files"), 6, true, tr("Return to homebrew menu"))) return;
     }
 
     // close button bottom-right

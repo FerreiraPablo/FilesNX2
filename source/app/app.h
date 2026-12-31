@@ -3,6 +3,7 @@
 #include "core.h"
 #include "fs.h"
 #include "jobs.h"
+#include "updater.h"
 #include "render.h"
 #include "states.h"
 #include <SDL.h>
@@ -23,6 +24,8 @@ namespace fx {
 // implemented across categories. This brings the jobs runner into scope:
 using platform::JobRunner;
 using platform::TransferItem;
+
+extern std::string g_nroPath; // own .nro path from argv[0] (set in main); used by the updater to self-install
 
 // Rubber-band mapping for overscroll: beyond [0,max] movement is damped.
 inline float rubberizeScroll(float raw, float maxV) {
@@ -305,6 +308,11 @@ private:
     // async listings
     std::vector<std::shared_ptr<PendingList>> pendings_;
     std::shared_ptr<PendingList> ftpTestPend_;
+    // updater (platform/updater.cpp): silent startup check + manual checks
+    bool updaterAutoStarted_ = false;
+    bool updaterManual_ = false;
+    bool updateReady_ = false; // update .nro downloaded, awaiting install confirm
+    platform::UpdateInfo lastUpdate_;
     float lastDt_ = 0.016f;
 
     // thumbnails (decoded on worker threads, never on the UI thread)
@@ -434,6 +442,8 @@ private:
     void doMenuAction(int action, int paneIdx, int viewIdx);
     void enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entry>& items, bool moveMode);
     void enqueueTransferJob(const Loc& src, const Loc& dst, std::vector<TransferItem>& plan, bool moveMode); // app/conflicts.cpp
+    void startUpdateDownload();       // app/update.cpp
+    void installDownloadedUpdate();   // replace own .nro, then relaunch via hbloader
     bool destEntryFor(const Loc& dst, const std::string& dstPath, const std::string& name, Entry& out) const;
     std::string uniquifyDestName(const Loc& dst, const std::string& name, const PendingTransfer& plan) const;
     std::string displayPathFor(const Loc& loc, const Entry& e) const;

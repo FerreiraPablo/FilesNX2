@@ -77,6 +77,11 @@ void App::draw() {
         for (auto& j : snap) {
             if (j->done && !j->failed && !announced.count(j->id)) {
                 announced.insert(j->id);
+                if (j->kind == platform::Job::Update) {
+                    updateReady_ = true;
+                    toast(tr("Update downloaded"), tr("Restart"), 9204);
+                    continue;
+                }
                 toast(j->title + tr(" — done"));
                 for (int i = 0; i < splitCount_; i++) refreshPane(i);
             } else if (j->done && j->failed && !announced.count(j->id)) {

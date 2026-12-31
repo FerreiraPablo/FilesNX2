@@ -37,7 +37,7 @@ extern "C" void userAppExit(void) {
 using fx::bootLog;
 
 int main(int argc, char** argv) {
-    (void)argc; (void)argv;
+    if (argc > 0 && argv && argv[0]) fx::g_nroPath = argv[0];
     bootLog("== start ==");
 
 #ifdef __SWITCH__

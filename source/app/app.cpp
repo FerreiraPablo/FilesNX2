@@ -18,6 +18,8 @@ namespace fx {
 using namespace platform;
 using namespace platform::connections;
 
+std::string g_nroPath; // set from argv[0] in main()
+
 static Store* g_store = nullptr;
 void jobRegisterStore(Store* s) { g_store = s; }
 const FtpConn* jobResolveConn(int id) {
@@ -208,6 +210,29 @@ void App::frame(float dt) {
         drag_.x.update(dt);
         drag_.y.update(dt);
         updateDragHover();
+    }
+
+    // updater: resolve pending hostnames on the main thread (libnx DNS
+    // restriction), auto-check once shortly after startup, apply results.
+    // Every failure path is silent unless the user asked manually.
+    updaterPollMainThread();
+    if (!updaterAutoStarted_ && timeSec_ > 3.0) {
+        updaterAutoStarted_ = true;
+        updaterStartCheck();
+    }
+    {
+        UpdateInfo ui;
+        if (updaterTakeResult(ui)) {
+            if (ui.available) {
+                lastUpdate_ = ui;
+                toast(trf("Update available: %s", ui.version.c_str()), tr("Download"), 9202);
+            } else if (!ui.failed && updaterManual_) {
+                toast(tr("You're up to date"));
+            } else if (ui.failed && updaterManual_) {
+                toast(tr("Couldn't check for updates"));
+            }
+            updaterManual_ = false;
+        }
     }
 
     // long-press detection for touch pointers

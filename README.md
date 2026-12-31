@@ -68,6 +68,10 @@ Native S2 (libounce CMake toolchain):
 # output: build\s2\FileExplorerPremium.nro
 ```
 
+Requires the `switch-mbedtls` portlib for the in-app updater's TLS
+(`pacman -S switch-mbedtls` in the devkitPro MSYS2 shell), on top of the
+usual SDL2/curl-era portlibs used as S2 fallbacks.
+
 Legacy S1 `.nro` Makefile build (devkitPro/libnx) also exists
 but is **not** the supported target on S2 hardware — the
 native libounce build is.

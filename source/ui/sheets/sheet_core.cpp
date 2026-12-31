@@ -89,7 +89,7 @@ int App::sheetFocusableCount() {
                 case 1: n += 6; break; // showHidden, showNroTitles, showGridSize, openDoubleTap, selectLongPressOnly, skipTrash
                 case 2: n += store_.hasPin() ? 3 : 1; break; // pin actions
                 case 3: n += (int)store_.settings.conns.size() + (store_.settings.conns.empty() ? 1 : 3); break; // rows + edit/delete/add
-                default: n += 1; break; // quit
+                default: n += 2; break; // check updates, quit
             }
             n += 1; // Done
             return n;
@@ -117,6 +117,8 @@ void App::sheetActivateFocused() {
                 else if (act == 9002) confirmedEmptyTrash();
                 else if (act == 9003) confirmedDeleteConnection();
                 else if (act == 9103) closeJsonEditor(true);
+                else if (act == 9203) startUpdateDownload();
+                else if (act == 9205) installDownloadedUpdate();
                 else if (act == 9200) {
                     persistPanes(); store_.save();
 #ifdef __SWITCH__
@@ -185,7 +187,7 @@ void App::sheetActivateFocused() {
                                : sheet_.settingsTab == 1 ? 6
                                : sheet_.settingsTab == 2 ? (store_.hasPin() ? 3 : 1)
                                : sheet_.settingsTab == 3 ? (int)s.conns.size() + (s.conns.empty() ? 1 : 3)
-                                                         : 1;
+                                                         : 2;
             if (ci >= contentCount) { closeSheet(); break; } // Done
             if (sheet_.settingsTab == 0) {
                 if (ci == 0) { s.themeMode = (s.themeMode + 1) % 3; applyTheme(); store_.save(); }
@@ -240,7 +242,13 @@ void App::sheetActivateFocused() {
                     openFtpForm(-1);
                 }
             } else if (sheet_.settingsTab == 4) {
-                if (ci == 0) requestQuit();
+                if (ci == 0) {
+                    updaterManual_ = true;
+                    platform::updaterStartCheck();
+                    toast(tr("Checking for updates…"));
+                } else if (ci == 1) {
+                    requestQuit();
+                }
             }
             break;
         }

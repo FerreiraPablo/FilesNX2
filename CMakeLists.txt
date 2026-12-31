@@ -31,7 +31,7 @@ target_compile_options(FileExplorerPremium PRIVATE -Wall -O2 -ffunction-sections
 
 # This CMake build is always the native S2 target; the legacy Makefile
 # (S1/libnx) build leaves FEP_S2 undefined so S2-only code stays out there.
-target_compile_definitions(FileExplorerPremium PRIVATE FEP_S2)
+target_compile_definitions(FileExplorerPremium PRIVATE FEP_S2 FEP_VERSION="${PROJECT_VERSION}")
 
 # SDL2/freetype come from the S1 portlibs (fallback in the S2
 # toolchain); EGL/glapi from the S2 portlibs (OunceVK). libounce
@@ -40,6 +40,7 @@ target_link_libraries(FileExplorerPremium PRIVATE
     SDL2 SDL2main SDL2_ttf SDL2_image
     freetype harfbuzz bz2 png jpeg webp minizip z
     mpg123 vorbisfile vorbis ogg FLAC
+    mbedtls mbedx509 mbedcrypto
     EGL glapi drm_nouveau
     m
 )
