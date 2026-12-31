@@ -2,7 +2,8 @@
 #include "core.h"
 #include "fs.h" // Progress
 
-namespace fx {
+// Namespace mirrors the directory: platform/connections/.
+namespace fx::platform::connections {
 
 // ---------- FTP client (raw BSD sockets; connections/ftp_client.cpp) ----------
 // Low-level protocol client behind the IConnectionProvider contract
@@ -27,4 +28,4 @@ bool ftpUpload(const FtpConn& conn, const string& pass, const string& localPath,
                const string& remotePath, string& err, Progress* prog);
 string ftpUrlFor(const FtpConn& conn, const string& remotePath);
 
-} // namespace fx
+} // namespace fx::platform::connections

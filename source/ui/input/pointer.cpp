@@ -7,6 +7,8 @@
 
 namespace fx {
 
+using namespace platform;
+
 // Touch/mouse pointer handling: tap, double-tap, rubber-band, wheel.
 
 void App::pointerDown(float x, float y, bool touch, int id, int button) {

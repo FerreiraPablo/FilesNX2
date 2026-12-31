@@ -3,7 +3,8 @@
 #include "render.h"
 #include "theme.h"
 
-namespace fx {
+// Namespace mirrors the directory: ui/browser/.
+namespace fx::ui::browser {
 
 // File-type icon resolution shared by pane items and the drag ghost.
 // Folder-like icons are grayscale -> accent tinted (cached per accent);
@@ -13,4 +14,4 @@ TexPtr fileIconTex(Renderer& rend, const Entry& e, const Color& accent);
 // pre-scaling into a cached 1:1 blit texture when alphaMul is opaque.
 void drawFileIconFit(Renderer& rend, TexPtr t, float cx, float cy, float maxW, float maxH, float alphaMul = 1.0f);
 
-} // namespace fx
+} // namespace fx::ui::browser

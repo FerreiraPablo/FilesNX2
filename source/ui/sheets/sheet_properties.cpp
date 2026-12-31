@@ -7,6 +7,8 @@
 
 namespace fx {
 
+using namespace platform;
+
 // Properties sheet component.
 
 void App::openProperties(int paneIdx, int viewIdx) {

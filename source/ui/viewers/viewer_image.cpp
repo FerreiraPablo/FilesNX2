@@ -12,6 +12,8 @@
 
 namespace fx {
 
+using namespace platform::connections;
+
 // Toolbar layout shared by draw + pointer handling (design coords).
 struct VBtn { const char* id; RectF rect; };
 static std::vector<VBtn> viewerButtons(float W) {

@@ -11,6 +11,8 @@
 
 namespace fx {
 
+using namespace platform::connections;
+
 // ================= audio player (modular: engine/decoders in audio.cpp) =================
 
 // Short haptic ticks (volume dial steps / overlay toggle) via Joy-Con LRA.

@@ -2,7 +2,9 @@
 #include "connection.h"
 #include <cctype>
 
-namespace fx {
+namespace fx::ui::viewers {
+
+using namespace fx::platform::connections;
 
 bool readLocalOrRemote(const Loc& loc, const Entry& entry, const Store& store,
                            std::string& localPath, bool& isTemp, std::string& content, std::string& err) {
@@ -32,4 +34,4 @@ bool readLocalOrRemote(const Loc& loc, const Entry& entry, const Store& store,
     return false;
 }
 
-} // namespace fx
+} // namespace fx::ui::viewers

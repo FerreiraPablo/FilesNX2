@@ -6,7 +6,15 @@
 #include <cstring>
 #include <minizip/unzip.h>
 
-namespace fx {
+namespace fx { const FtpConn* jobResolveConn(int id); } // defined in app/app.cpp
+
+namespace fx::platform {
+
+using namespace connections;
+
+// Connection resolver registry lives in root fx:: (app/app.cpp, declared
+// in app.h); bring it into scope instead of block-scope extern decls.
+using fx::jobResolveConn;
 // ================= Jobs =================
 void JobRunner::init() {
     if (running_) return;
@@ -172,7 +180,6 @@ void JobRunner::runJob(Job& job) {
         bool cleanup = false;
         job.status = "Extracting " + (job.items.empty() ? string("archive") : job.items[0].name);
         if (job.srcLoc.src == Src::Remote) {
-            extern const FtpConn* jobResolveConn(int id);
             const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
             if (!conn || job.items.empty()) {
                 ok = false; err = "Connection not found.";
@@ -214,7 +221,6 @@ void JobRunner::runJob(Job& job) {
     } else if (job.kind == Job::DeleteItems) {
         job.status = tr("Deleting…");
         if (job.srcLoc.src == Src::Remote) {
-            extern const FtpConn* jobResolveConn(int id);
             const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
             if (!conn) { ok = false; err = "Connection not found."; }
             else {
@@ -248,7 +254,6 @@ void JobRunner::runJob(Job& job) {
         // resolve conns via thread-local? conns passed through Loc conn ids resolved by UI into pass fields,
         // but we need FtpConn objects: apps embeds them in Job via globals set at enqueue — see runJobFtp below.
         // To keep jobs.cpp self-contained we re-resolve through a UI-provided registry:
-        extern const FtpConn* jobResolveConn(int id);
         // NOTE: implemented in app.cpp via a global registry pointer.
         const FtpConn* srcConn = job.srcLoc.src == Src::Remote ? jobResolveConn(job.srcLoc.conn) : nullptr;
         const FtpConn* dstConn = job.dstLoc.src == Src::Remote ? jobResolveConn(job.dstLoc.conn) : nullptr;
@@ -320,7 +325,6 @@ void JobRunner::runJob(Job& job) {
 }
 
 // FTP delete support: UI enqueues DeleteItems with srcLoc Ftp; handle here via registry too.
-extern const FtpConn* jobResolveConn(int id);
 bool ftpDeleteViaJob(Job& job, string& err) {
     const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
     if (!conn) { err = "Connection not found."; return false; }
@@ -332,4 +336,4 @@ bool ftpDeleteViaJob(Job& job, string& err) {
     return true;
 }
 
-} // namespace fx
+} // namespace fx::platform

@@ -6,6 +6,8 @@
 
 namespace fx {
 
+using namespace platform;
+
 // Toolbar + per-pane header buttons: model, actions, and drawing.
 
 // ---------------- toolbar ----------------

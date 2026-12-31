@@ -3,6 +3,8 @@
 #include <algorithm>
 
 namespace fx {
+
+using namespace platform;
 namespace {
 
 bool matchApp(const Entry& e) { return e.kind == EntryKind::App; }

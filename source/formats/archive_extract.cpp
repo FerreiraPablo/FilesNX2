@@ -6,6 +6,8 @@
 
 namespace fx {
 
+using namespace platform;
+
 void App::openArchiveEntry(int paneIdx, int viewIdx) {
     Pane& p = panes_[paneIdx];
     const Entry* e = entryAt(paneIdx, viewIdx);

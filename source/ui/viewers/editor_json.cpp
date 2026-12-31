@@ -9,6 +9,9 @@
 
 namespace fx {
 
+using namespace ui::viewers;
+using namespace platform::connections;
+
 // ================= JSON editor =================
 static std::string jsonPathJoin(const std::string& base, const std::string& key) {
     if (base.empty()) return key;

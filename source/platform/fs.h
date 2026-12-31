@@ -17,6 +17,10 @@ struct Progress {
     bool cancelled() const { return cancelFlag && *cancelFlag; }
 };
 
+// Namespace mirrors the directory: platform/. (Progress above stays in
+// fx:: — it is the shared transfer-progress type for local + connections.)
+namespace platform {
+
 // ---------- Local ----------
 bool localList(const string& path, vector<Entry>& out, string& err);
 bool localStat(const string& path, Entry& out);
@@ -49,5 +53,7 @@ void cleanupOrphanFiles(const string& trashDir, const string& cacheDir);
 
 // (.nro metadata/launch lives in formats/formats_nro.cpp, declared in formats.h)
 // (FTP client contract: connections/ftp_client.h; jobs: jobs.h.)
+
+} // namespace platform
 
 } // namespace fx

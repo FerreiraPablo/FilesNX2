@@ -7,6 +7,9 @@
 
 namespace fx {
 
+using namespace platform;
+using namespace ui::browser;
+
 // Browser chrome: entry icons, input prompts, prompt bar, drag ghost,
 // toasts, cursors, and the lock screen.
 

@@ -5,7 +5,8 @@
 #include <queue>
 #include <thread>
 
-namespace fx {
+// Namespace mirrors the directory: platform/.
+namespace fx::platform {
 
 // ---------- Background jobs (platform/jobs.cpp) ----------
 // One worker thread runs queued transfers/deletes/extractions. Jobs carry
@@ -50,4 +51,4 @@ private:
     void runJob(Job& job);
 };
 
-} // namespace fx
+} // namespace fx::platform

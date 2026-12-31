@@ -15,6 +15,9 @@
 
 namespace fx {
 
+using namespace platform;
+using namespace platform::connections;
+
 static Store* g_store = nullptr;
 void jobRegisterStore(Store* s) { g_store = s; }
 const FtpConn* jobResolveConn(int id) {

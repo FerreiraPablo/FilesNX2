@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <map>
 
-namespace fx {
+namespace fx::ui::browser {
 
 // File-type icons (extracted desktop-style set, romfs/assets/fileicons).
 // Only folder-like icons are tinted: converted to grayscale and multiplied
@@ -76,4 +76,4 @@ void drawFileIconFit(Renderer& rend, TexPtr t, float cx, float cy, float maxW, f
     rend.drawTex(t, cx - w * 0.5f, cy - h * 0.5f, w, h, Color(255,255,255), alphaMul);
 }
 
-} // namespace fx
+} // namespace fx::ui::browser

@@ -8,6 +8,8 @@
 
 namespace fx {
 
+using namespace platform::connections;
+
 // FTP connection form sheet: fields, toggles, test/save/delete actions.
 
 void App::openFtpForm(int connId) {

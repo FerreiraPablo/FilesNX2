@@ -56,7 +56,7 @@ static void networkInitOnce() {
     });
 }
 
-namespace fx {
+namespace fx::platform::connections {
 void networkPreInit() { networkInitOnce(); }
 void ensureNetworkInit() {
     networkInitOnce();
@@ -715,4 +715,4 @@ bool ftpUpload(const FtpConn& conn, const string& pass, const string& localPath,
 
 
 
-} // namespace fx
+} // namespace fx::platform::connections

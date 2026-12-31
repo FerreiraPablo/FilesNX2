@@ -7,6 +7,8 @@
 
 namespace fx {
 
+using namespace platform;
+
 // Jobs sheet (background transfers/transcodes).
 
 void App::drawJobsSheet(bool clicked, float clickX, float clickY, float slide) {

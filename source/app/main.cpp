@@ -25,10 +25,10 @@ extern "C" u32 __nx_applet_exit_mode = 0;
 extern "C" void userAppInit(void) {
     appletLockExit();
     appletSetAutoSleepDisabled(true);
-    fx::networkPreInit();
+    fx::platform::connections::networkPreInit();
 }
 extern "C" void userAppExit(void) {
-    fx::ensureNetworkExit();
+    fx::platform::connections::ensureNetworkExit();
     appletSetAutoSleepDisabled(false);
     appletUnlockExit();
 }

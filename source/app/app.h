@@ -17,6 +17,11 @@
 
 namespace fx {
 
+// Namespaces mirror directories for category-owned contracts (platform/,
+// platform/connections/, ui/viewers/, ui/browser/). Cross-cutting types
+// (App, Renderer, Store, Theme) stay in root fx:: because App members are
+// implemented across categories. This brings the jobs runner into scope:
+using platform::JobRunner;
 
 // Rubber-band mapping for overscroll: beyond [0,max] movement is damped.
 inline float rubberizeScroll(float raw, float maxV) {

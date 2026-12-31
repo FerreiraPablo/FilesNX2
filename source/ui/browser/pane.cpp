@@ -7,6 +7,8 @@
 
 namespace fx {
 
+using namespace ui::browser;
+
 // Pane content: pathbar + grid/list items.
 
 void App::drawPane(int i) {

@@ -1,7 +1,8 @@
 #pragma once
 #include "fs.h" // FtpConn, Entry, Progress
 
-namespace fx {
+// Namespace mirrors the directory: platform/connections/.
+namespace fx::platform::connections {
 
 // Connection kinds stored on FtpConn::kind. Append only (persisted).
 enum ConnKind { ConnFtp = 0 };
@@ -32,4 +33,4 @@ public:
 IConnectionProvider* providerForKind(int kind);
 IConnectionProvider* providerForConn(const FtpConn& conn);
 
-} // namespace fx
+} // namespace fx::platform::connections

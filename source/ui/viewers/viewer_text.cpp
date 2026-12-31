@@ -10,6 +10,8 @@
 
 namespace fx {
 
+using namespace ui::viewers;
+
 static void wrapParagraph(const std::string& para, const std::string& wordWs, Renderer& rend, float fs, float maxW,
                           std::vector<std::string>& lines) {
     (void)wordWs;

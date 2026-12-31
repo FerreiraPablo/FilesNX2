@@ -1,7 +1,7 @@
 #include "connection.h"
 #include "ftp_client.h"
 
-namespace fx {
+namespace fx::platform::connections {
 namespace {
 
 // FTP provider: delegates to the raw-socket FTP client (connections/ftp_client.cpp)
@@ -53,4 +53,4 @@ IConnectionProvider* providerForConn(const FtpConn& conn) {
     return providerForKind(conn.kind);
 }
 
-} // namespace fx
+} // namespace fx::platform::connections
