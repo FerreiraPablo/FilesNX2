@@ -207,7 +207,12 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
     // long-press) even in dense folders. A tap (no drag) anywhere on the
     // cell still activates it (recorded in tapViewIdx).
     ptr_.tapViewIdx = -1;
-    if (touch && vi >= 0 && viewIdxAtThumb(pi, x, y) < 0) {
+    if (touch && store_.settings.selectLongPressOnly && vi >= 0) {
+        // Dragging anywhere (icons included) scrolls; selection/file-drag
+        // starts only from a stationary long-press (promoted in app.cpp).
+        ptr_.tapViewIdx = vi;
+        vi = -1;
+    } else if (touch && vi >= 0 && viewIdxAtThumb(pi, x, y) < 0) {
         const Entry* under = entryAt(pi, vi);
         bool underSelected = under && p.selected.count(under->path) > 0;
         if (!underSelected) {
@@ -227,6 +232,7 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
     ptr_.t0 = timeSec_;
     ptr_.longPressed = false;
     ptr_.moved = false;
+    ptr_.maxMove = 0;
     ptr_.candidateDrag = false;
     ptr_.rubber = false;
     ptr_.rubberCandidate = false;
@@ -324,6 +330,8 @@ void App::pointerMove(float x, float y) {
     float dx = x - ptr_.sx, dy = y - ptr_.sy;
     float d2 = dx * dx + dy * dy;
     if (d2 > 10 * 10) ptr_.moved = true;
+    float disp = sqrtf(d2);
+    if (disp > ptr_.maxMove) ptr_.maxMove = disp;
     ptr_.x = x; ptr_.y = y;
 
     // divider drag

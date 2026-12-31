@@ -86,7 +86,7 @@ int App::sheetFocusableCount() {
             int n = 5;
             switch (sheet_.settingsTab) {
                 case 0: n += 5; break; // theme, accent, text, reduceMotion, language
-                case 1: n += 4; break; // showHidden, showNroTitles, showGridSize, openDoubleTap
+                case 1: n += 6; break; // showHidden, showNroTitles, showGridSize, openDoubleTap, selectLongPressOnly, skipTrash
                 case 2: n += store_.hasPin() ? 3 : 1; break; // pin actions
                 case 3: n += (int)store_.settings.conns.size() + (store_.settings.conns.empty() ? 1 : 3); break; // rows + edit/delete/add
                 default: n += 1; break; // quit
@@ -182,7 +182,7 @@ void App::sheetActivateFocused() {
             if (fi < 5) { sheet_.settingsTab = fi; break; }
             int ci = fi - 5;
             int contentCount = sheet_.settingsTab == 0 ? 5
-                               : sheet_.settingsTab == 1 ? 4
+                               : sheet_.settingsTab == 1 ? 6
                                : sheet_.settingsTab == 2 ? (store_.hasPin() ? 3 : 1)
                                : sheet_.settingsTab == 3 ? (int)s.conns.size() + (s.conns.empty() ? 1 : 3)
                                                          : 1;
@@ -203,6 +203,10 @@ void App::sheetActivateFocused() {
                     s.showGridSize = !s.showGridSize; store_.save();
                 } else if (ci == 3) {
                     s.openDoubleTap = !s.openDoubleTap; store_.save();
+                } else if (ci == 4) {
+                    s.selectLongPressOnly = !s.selectLongPressOnly; store_.save();
+                } else if (ci == 5) {
+                    s.skipTrash = !s.skipTrash; store_.save();
                 }
             } else if (sheet_.settingsTab == 2) {
                 if (ci == 0) {

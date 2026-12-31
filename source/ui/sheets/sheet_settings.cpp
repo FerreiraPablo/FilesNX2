@@ -63,8 +63,8 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
             return;
         }
     }
-    // Content column for the active tab. Focus indices: tabs 0..3, then this
-    // tab's controls starting at 4, then Done (last). New tab content slides
+    // Content column for the active tab. Focus indices: tabs 0..4, then this
+    // tab's controls starting at 5, then Done (last). New tab content slides
     // in from the direction of travel (snapped under Reduce Motion).
     float slideOff = 0;
     if (sheet_.tabAnimT < 1.0f) {
@@ -109,19 +109,24 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         if (clicked && area.contains(clickX, clickY)) {
             int oi = std::min((int)opts.size() - 1, std::max(0, (int)((clickX - area.x) / segW)));
             sheet_.focusIdx = fi;
-            if (fi == 4) { s.themeMode = oi; applyTheme(); }
-            else if (fi == 6) { s.textScale = oi; applyTheme(); }
-            else if (fi == 8) { s.language = oi; setLanguage(oi); }
+            if (fi == 5) { s.themeMode = oi; applyTheme(); }
+            else if (fi == 7) { s.textScale = oi; applyTheme(); }
+            else if (fi == 9) { s.language = oi; setLanguage(oi); }
             store_.save();
             return true;
         }
         return false;
     };
-    auto toggleRow = [&](const char* label, bool val, int fi) {
-        float rowH = 44;
+    auto toggleRow = [&](const char* label, bool val, int fi, const char* sub = nullptr) {
+        float rowH = sub ? 62 : 44;
         RectF rr{cx0, cy, cw, rowH};
         float fs2 = type::body * textFactor_;
-        rend_.drawText(label, rr.x + sp::s8, rr.y + rowH * 0.5f - fs2 * 0.5f - 1, fw::regular, fs2, theme_.label);
+        float labelY = sub ? rr.y + sp::s8 : rr.y + rowH * 0.5f - fs2 * 0.5f - 1;
+        rend_.drawText(label, rr.x + sp::s8, labelY, fw::regular, fs2, theme_.label);
+        if (sub) {
+            float cfs2 = type::caption * textFactor_;
+            rend_.drawText(sub, rr.x + sp::s8, labelY + fs2 * 1.35f + 2, fw::regular, cfs2, theme_.labelSecondary, 0, rr.w - 90);
+        }
         float sw2 = 52, sh = 30;
         float sx = rr.x + rr.w - sw2 - sp::s8, sy = rr.y + (rowH - sh) * 0.5f;
         rend_.drawRR(sx, sy, sw2, sh, rad::pill, val ? theme_.success : theme_.bgTertiary);
@@ -157,7 +162,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
 
     if (sheet_.settingsTab == 0) {
         cy = rowLabel(tr("Appearance"), tr("Light, dark, or follow the console theme"));
-        if (segmented({tr("Auto"), tr("Light"), tr("Dark")}, s.themeMode, 4)) return;
+        if (segmented({tr("Auto"), tr("Light"), tr("Dark")}, s.themeMode, 5)) return;
         cy = rowLabel(tr("Accent Color"), nullptr);
         {
             float cyRow = cy;
@@ -169,30 +174,33 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
                 if (s.accent == i) rend_.drawCircleRing(ccx, cyRow + d, d + 4, theme_.label, 2);
                 if (clicked && std::hypot(clickX - ccx, clickY - (cyRow + d)) < d + 6) {
                     s.accent = i; applyTheme(); store_.save();
-                    sheet_.focusIdx = 5;
+                    sheet_.focusIdx = 6;
                     return;
                 }
             }
             RectF area{cx0, cyRow - 4, cw, 48};
-            focusRing(area, 5);
+            focusRing(area, 6);
             cy = cyRow + d * 2 + sp::s16;
         }
         cy = rowLabel(tr("Text Size"), nullptr);
-        if (segmented({tr("Small"), tr("Medium"), tr("Large"), tr("Extra Large")}, s.textScale, 6)) return;
-        if (toggleRow(tr("Reduce Motion"), s.reduceMotion, 7)) return;
+        if (segmented({tr("Small"), tr("Medium"), tr("Large"), tr("Extra Large")}, s.textScale, 7)) return;
+        if (toggleRow(tr("Reduce Motion"), s.reduceMotion, 8)) return;
         cy = rowLabel(tr("Language"), nullptr);
-        if (segmented({"English", "Español", "Français", "Português"}, s.language, 8)) return;
+        if (segmented({"English", "Español", "Français", "Português"}, s.language, 9)) return;
     } else if (sheet_.settingsTab == 1) {
-        if (toggleRow(tr("Show Hidden Files"), s.showHidden, 4)) return;
-        if (toggleRow(tr("Show App Titles (.nro)"), s.showNroTitles, 5)) return;
-        if (toggleRow(tr("Show File Size (Grid)"), s.showGridSize, 6)) return;
-        if (toggleRow(tr("Open Items with Double Tap on Touch"), s.openDoubleTap, 7)) return;
+        if (toggleRow(tr("Show Hidden Files"), s.showHidden, 5)) return;
+        if (toggleRow(tr("Show App Titles (.nro)"), s.showNroTitles, 6)) return;
+        if (toggleRow(tr("Show File Size (Grid)"), s.showGridSize, 7)) return;
+        if (toggleRow(tr("Open Items with Double Tap on Touch"), s.openDoubleTap, 8)) return;
+        if (toggleRow(tr("Select on long press only"), s.selectLongPressOnly, 9)) return;
+        if (toggleRow(tr("Delete permanently, skip Trash"), s.skipTrash, 10,
+                      tr("Items bypass Trash and are erased right away. They can't be restored later."))) return;
     } else if (sheet_.settingsTab == 2) {
-        if (actionRow(store_.hasPin() ? tr("Change PIN") : tr("Set PIN"), 4, false,
+        if (actionRow(store_.hasPin() ? tr("Change PIN") : tr("Set PIN"), 5, false,
                       store_.hasPin() ? tr("Unlocked") : tr("Protect saved passwords"))) return;
         if (store_.hasPin()) {
-            if (actionRow(tr("Remove PIN"), 5, true)) return;
-            if (actionRow(tr("Lock Now"), 6)) return;
+            if (actionRow(tr("Remove PIN"), 6, true)) return;
+            if (actionRow(tr("Lock Now"), 7)) return;
         }
     } else if (sheet_.settingsTab == 3) {
         auto& conns = s.conns;

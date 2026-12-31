@@ -98,9 +98,14 @@ void App::enqueueDelete(const Loc& src, const std::vector<Entry>& items, bool to
 
 void App::requestDelete(const Loc& src, const std::vector<Entry>& items, bool permanent) {
     if (items.empty()) return;
+    // Skip-trash setting: local deletes are permanent right away (the usual
+    // confirmation still applies, now with the permanent wording).
+    if (!permanent && store_.settings.skipTrash && src.src == Src::Local) permanent = true;
     std::string name = items.size() == 1 ? items[0].name : std::to_string(items.size()) + " items";
     std::string msg;
-    if (permanent) msg = trf("Delete %s permanently? This cannot be undone.", name.c_str());
+    if (permanent) msg = (store_.settings.skipTrash && src.src == Src::Local)
+        ? trf("Delete %s permanently? This can't be undone — files will be gone forever.", name.c_str())
+        : trf("Delete %s permanently? This cannot be undone.", name.c_str());
     else if (src.src == Src::Remote) msg = trf("Delete %s from the server? Remote deletes cannot be undone.", name.c_str());
     else msg = trf("Move %s to Trash? You can restore it later.", name.c_str());
     openConfirm(permanent ? tr("Delete Permanently") : tr("Move to Trash"), msg,

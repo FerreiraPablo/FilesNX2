@@ -267,6 +267,7 @@ private:
         bool rubber = false;
         float rbX0 = 0, rbY0 = 0, rbX1 = 0, rbY1 = 0;
         bool moved = false;
+        float maxMove = 0; // max displacement from press start this press (long-press must stay near-stationary)
         bool rubberCandidate = false;
         float scrollStart = 0;
         int rubberPane = -1;
@@ -352,6 +353,8 @@ private:
 #endif
     uint64_t padDownPrev_ = 0, padHeldPrev_ = 0;
     double aHeldSince_ = -1;
+    int padAHeldPane_ = -1, padAHeldIdx_ = -1; // focus captured when A went down (grab needs near-stationary hold)
+    bool padAHeldMoved_ = false;
     bool padPendingOpen_ = false;
     int padPendingPane_ = -1, padPendingIdx_ = -1;
     float stickRepT_[4] = {0,0,0,0};

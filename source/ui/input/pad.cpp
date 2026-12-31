@@ -264,11 +264,19 @@ void App::pollPad(float dt) {
     }
 #endif
 
-    // A-hold tracking for controller grab
+    // A-hold tracking for controller grab. The hold must stay near-stationary:
+    // any focus movement since A went down blocks the grab until A is released
+    // (mirrors the touch long-press slop rule).
     if (held & HidNpadButton_A) {
-        if (aHeldSince_ < 0) aHeldSince_ = timeSec_;
+        if (aHeldSince_ < 0) {
+            aHeldSince_ = timeSec_;
+            padAHeldMoved_ = false;
+            padAHeldPane_ = activePane_;
+            padAHeldIdx_ = (activePane_ >= 0 && activePane_ < (int)panes_.size()) ? panes_[activePane_].focusIdx : -1;
+        }
         double heldFor = timeSec_ - aHeldSince_;
-        if (zone_ == Zone::Pane && !drag_.active && heldFor >= 0.30) {
+        if (zone_ == Zone::Pane && !drag_.active && heldFor >= 0.30 && !padAHeldMoved_
+            && activePane_ == padAHeldPane_ && panes_[activePane_].focusIdx == padAHeldIdx_) {
             Pane& p = panes_[activePane_];
             const Entry* e = entryAt(activePane_, p.focusIdx);
             if (e) {
@@ -292,6 +300,7 @@ void App::pollPad(float dt) {
         }
     } else {
         aHeldSince_ = -1;
+        padAHeldMoved_ = false;
     }
 
     // A release completes a tap-to-open (if no grab happened).
@@ -509,6 +518,7 @@ void App::padAction(uint64_t down, float dt) {
 }
 
 void App::padMoveFocus(int dx, int dy) {
+    padAHeldMoved_ = true; // any focus movement cancels a pending A-hold grab/long-press
     if (drag_.active && drag_.controllerGrab) {
         // move context: pane focus or sidebar row
         if (zone_ == Zone::Sidebar) {

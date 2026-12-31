@@ -337,6 +337,10 @@ static const TrRow kTable[] = {
     {"Merge", "Combinar", "Fusionner", "Mesclar"},
     {"Do this for all items", "Hacer esto para todos los elementos", "Appliquer à tous les éléments", "Fazer isso para todos os itens"},
     {"%d of %d", "%d de %d", "%d sur %d", "%d de %d"},
+    {"Select on long press only", "Seleccionar solo con pulsación larga", "Sélection par appui long uniquement", "Selecionar apenas com toque longo"},
+    {"Delete permanently, skip Trash", "Eliminar permanentemente, sin papelera", "Supprimer définitivement, sans corbeille", "Excluir permanentemente, sem lixeira"},
+    {"Items bypass Trash and are erased right away. They can't be restored later.", "Los elementos omiten la papelera y se eliminan al instante. No se podrán restaurar.", "Les éléments contournent la corbeille et sont supprimés immédiatement. Ils ne pourront pas être restaurés.", "Os itens ignoram a lixeira e são excluídos imediatamente. Não poderão ser restaurados."},
+    {"Delete %s permanently? This can't be undone — files will be gone forever.", "¿Eliminar %s permanentemente? Esta acción no se puede deshacer: los archivos se perderán para siempre.", "Supprimer %s définitivement ? Cette action est irréversible : les fichiers seront perdus pour toujours.", "Excluir %s permanentemente? Esta ação não pode ser desfeita: os arquivos serão perdidos para sempre."},
     {"Can't copy a folder into itself.", "No se puede copiar una carpeta dentro de sí misma.", "Impossible de copier un dossier dans lui-même.", "Não é possível copiar uma pasta para dentro dela mesma."},
     {"Cannot delete this item.", "No se puede eliminar este elemento.", "Impossible de supprimer cet élément.", "Não é possível excluir este item."},
 };

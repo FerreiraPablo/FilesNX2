@@ -87,7 +87,8 @@ void App::openContextMenu(int paneIdx, int viewIdx, float x, float y) {
             items.push_back({tr("Restore"), Icon::Up, ActRestore, false, false});
             items.push_back({tr("Delete Permanently"), Icon::Trash, ActDeleteForever, true, false});
         } else {
-            items.push_back({tr("Move to Trash"), Icon::Trash, ActTrash, true, false});
+            bool skipTrash = store_.settings.skipTrash && p.loc.src == Src::Local;
+            items.push_back({skipTrash ? tr("Delete Permanently") : tr("Move to Trash"), Icon::Trash, ActTrash, true, false});
         }
         if (e->kind == EntryKind::Archive) {
             bool isZip = extOf(e->name) == "zip";

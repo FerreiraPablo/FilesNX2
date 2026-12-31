@@ -214,7 +214,10 @@ void App::frame(float dt) {
     if (ptr_.down && !ptr_.longPressed && !drag_.active && ptr_.downPane >= 0) {
         double held = timeSec_ - ptr_.t0;
         float movedSq = (ptr_.x - ptr_.sx) * (ptr_.x - ptr_.sx) + (ptr_.y - ptr_.sy) * (ptr_.y - ptr_.sy);
-        if (ptr_.touch && held >= 0.45 && movedSq < 18 * 18) {
+        // Almost-stationary for the WHOLE press: if the finger scrolled at
+        // any point (maxMove beyond slop), never arm long-press/rubber-band
+        // mid-scroll — it stays blocked until the finger lifts.
+        if (ptr_.touch && held >= 0.45 && movedSq < 18 * 18 && ptr_.maxMove < 18) {
             Pane& p = panes_[ptr_.downPane];
             int effIdx = ptr_.downViewIdx >= 0 ? ptr_.downViewIdx : ptr_.tapViewIdx;
             // Not a long-press if this press is the second half of a pending
