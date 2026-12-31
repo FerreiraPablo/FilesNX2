@@ -181,7 +181,11 @@ void App::sheetActivateFocused() {
             // Focus layout: 0..4 category tabs, then the active tab's controls
             // (content indices restart at 5 per tab), then Done (last).
             auto& s = store_.settings;
-            if (fi < 5) { sheet_.settingsTab = fi; break; }
+            if (fi < 5) {
+                sheet_.settingsTab = fi;
+                if (fi == 4 && !updaterCheckedOnce_) platform::updaterStartCheck(); // silent re-check on first App-tab visit
+                break;
+            }
             int ci = fi - 5;
             int contentCount = sheet_.settingsTab == 0 ? 5
                                : sheet_.settingsTab == 1 ? 6
@@ -243,9 +247,15 @@ void App::sheetActivateFocused() {
                 }
             } else if (sheet_.settingsTab == 4) {
                 if (ci == 0) {
-                    updaterManual_ = true;
-                    platform::updaterStartCheck();
-                    toast(tr("Checking for updates…"));
+                    if (lastUpdate_.available) {
+                        openConfirm(tr("Update Available"),
+                                    trf("Version %s is available. Download now?", lastUpdate_.version.c_str()),
+                                    tr("Download"), false, 9203, Loc{}, {}, activePane_);
+                    } else {
+                        updaterManual_ = true;
+                        platform::updaterStartCheck();
+                        toast(tr("Checking for updates…"));
+                    }
                 } else if (ci == 1) {
                     requestQuit();
                 }

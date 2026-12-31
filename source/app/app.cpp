@@ -223,9 +223,11 @@ void App::frame(float dt) {
     {
         UpdateInfo ui;
         if (updaterTakeResult(ui)) {
+            updaterCheckedOnce_ = true;
             if (ui.available) {
                 lastUpdate_ = ui;
                 toast(trf("Update available: %s", ui.version.c_str()), tr("Download"), 9202);
+                if (!toasts_.empty()) toasts_.back().until += 6.0; // give time to notice + tap
             } else if (!ui.failed && updaterManual_) {
                 toast(tr("You're up to date"));
             } else if (ui.failed && updaterManual_) {

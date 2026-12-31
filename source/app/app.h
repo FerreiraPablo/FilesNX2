@@ -311,6 +311,7 @@ private:
     // updater (platform/updater.cpp): silent startup check + manual checks
     bool updaterAutoStarted_ = false;
     bool updaterManual_ = false;
+    bool updaterCheckedOnce_ = false; // a check result was consumed this session
     bool updateReady_ = false; // update .nro downloaded, awaiting install confirm
     platform::UpdateInfo lastUpdate_;
     float lastDt_ = 0.016f;

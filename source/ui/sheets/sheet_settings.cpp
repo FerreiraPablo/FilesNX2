@@ -262,8 +262,12 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         }
         if (actionRow(tr("Add Connection"), base, false)) return;
     } else {
-        {
-            std::string verSub = trf("Current version %s", platform::currentAppVersion().c_str());
+        std::string verSub = trf("Current version %s", platform::currentAppVersion().c_str());
+        if (lastUpdate_.available) {
+            // Persistent affordance: stays here until installed/dismissed by updating.
+            std::string lbl = trf("Update available: %s", lastUpdate_.version.c_str());
+            if (actionRow(lbl.c_str(), 5, false, verSub.c_str())) return;
+        } else {
             if (actionRow(tr("Check for Updates"), 5, false, verSub.c_str())) return;
         }
         if (actionRow(tr("Quit Files"), 6, true, tr("Return to homebrew menu"))) return;

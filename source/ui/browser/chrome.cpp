@@ -228,7 +228,7 @@ void App::drawToasts() {
             float ax = bx + bw - aw;
             rend_.drawText(t.actionLabel, ax + aw * 0.5f, by + bh * 0.5f - fs * 0.5f - 1, fw::semibold, fs,
                            theme_.accent.withAlpha((uint8_t)(255 * a)), 1);
-            toastRects_.push_back({{ax, by, aw, bh}, t.action});
+            toastRects_.push_back({{bx, by, bw, bh}, t.action}); // whole toast is tappable, not just the label
         }
     }
 }
