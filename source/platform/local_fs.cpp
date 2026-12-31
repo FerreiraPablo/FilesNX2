@@ -249,13 +249,19 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
         names.push_back(n);
     }
     closedir(d);
+    // Read each sidecar once and keep it alongside the listing: trashList
+    // runs on every refresh, so per-item sidecar IO is paid constantly.
+    vector<TrashMetaInfo> metas(names.size());
+    vector<char> metaOk(names.size(), 0);
     // Migrate legacy timestamp-prefixed entries to their plain original
     // filename (only when the sidecar confirms that original name), so the
     // trash folder itself shows real names only. Sidecar moves with the
     // item, so Restore keeps working exactly as before.
-    for (auto& n : names) {
-        TrashMetaInfo meta;
+    for (size_t i = 0; i < names.size(); i++) {
+        string& n = names[i];
+        TrashMetaInfo& meta = metas[i];
         if (!trashReadMeta(trashDir, n, meta)) continue;
+        metaOk[i] = 1;
         string rest = legacyTrashRest(n);
         if (rest.empty()) {
             if (!isLegacyPlainTrashName(n)) continue;
@@ -271,27 +277,27 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
         }
         n = target;
     }
-    for (auto& n : names) {
+    for (size_t i = 0; i < names.size(); i++) {
+        const string& n = names[i];
         Entry e;
         e.path = n; // item name inside trash
-        TrashMetaInfo meta;
-        if (trashReadMeta(trashDir, n, meta)) {
-            e.name = baseNameOf(meta.originalPath);
-            e.mtime = meta.deletedAt;
+        if (metaOk[i]) {
+            e.name = baseNameOf(metas[i].originalPath);
+            e.mtime = metas[i].deletedAt;
         } else {
             string rest = legacyTrashRest(n);
             e.name = rest.empty() ? n : rest;
         }
-        string full = joinPath(trashDir, n);
-        // NOTE: stat into a scratch entry only — localStat(e) would overwrite
-        // e.path (internal item name) and e.name (sidecar original name),
-        // breaking display, Restore, and permanent delete from Trash.
-        {
-            Entry st2;
-            if (localStat(full, st2)) {
-                e.dir = st2.dir; e.size = localTotalSize(full);
-                if (e.mtime == 0) e.mtime = st2.mtime;
-            }
+        // Direct stat only: localStat would overwrite e.path/e.name (internal
+        // item name, sidecar original name) and parse .nro metadata, and a
+        // recursive localTotalSize walk per folder made every trash refresh
+        // crawl through the whole deleted tree. Trash shows no sizes at all,
+        // and folder sizes are not shown anywhere.
+        struct stat st;
+        if (stat(joinPath(trashDir, n).c_str(), &st) == 0) {
+            e.dir = S_ISDIR(st.st_mode);
+            e.size = (long long)st.st_size;
+            if (e.mtime == 0) e.mtime = (long long)st.st_mtime;
         }
         e.kind = kindForName(e.name, e.dir);
         out.push_back(e);

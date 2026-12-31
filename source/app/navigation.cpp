@@ -77,11 +77,9 @@ void App::refreshPane(int paneIdx) {
         return;
     }
     if (p.loc.src == Src::Trash) {
-        vector<Entry> entries; string err;
-        bool ok = trashList(store_.trashDir(), entries, err);
-        p.loading = false;
-        if (ok) { p.entries = entries; rebuildView(p); }
-        else { p.loadErr = err; p.entries.clear(); rebuildView(p); }
+        // Async like FTP listings: with a lot of trashed items the scan
+        // (sidecar reads + stats) would otherwise freeze the UI thread.
+        startTrashList(paneIdx, p.loc, store_.trashDir());
         return;
     }
     // FTP — async
@@ -140,6 +138,44 @@ void App::startFtpList(int paneIdx, const Loc& loc, const FtpConn& conn, const s
         std::lock_guard<std::mutex> lk(pend->m);
         pend->ok = false;
         pend->err = "Could not start FTP worker.";
+        pend->done = true;
+    }
+    pthread_attr_destroy(&attr);
+}
+
+void App::startTrashList(int paneIdx, const Loc& loc, const std::string& trashDir) {
+    auto pend = std::make_shared<PendingList>();
+    pend->pane = paneIdx;
+    pend->gen = panes_[paneIdx].listGen;
+    pend->loc = loc;
+    pendings_.push_back(pend);
+    struct TrashListJob { std::shared_ptr<PendingList> pend; std::string trashDir; };
+    auto* job = new TrashListJob{pend, trashDir};
+    auto trampoline = +[](void* arg) -> void* {
+        auto* j = (TrashListJob*)arg;
+        vector<Entry> entries; string err;
+        bool ok = trashList(j->trashDir, entries, err);
+        {
+            std::lock_guard<std::mutex> lk(j->pend->m);
+            j->pend->ok = ok;
+            j->pend->entries = entries;
+            j->pend->err = err;
+            j->pend->done = true;
+        }
+        delete j;
+        return nullptr;
+    };
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 1024 * 1024);
+    pthread_t th{};
+    if (pthread_create(&th, &attr, trampoline, job) == 0) {
+        pthread_detach(th);
+    } else {
+        delete job;
+        std::lock_guard<std::mutex> lk(pend->m);
+        pend->ok = false;
+        pend->err = "Could not start trash worker.";
         pend->done = true;
     }
     pthread_attr_destroy(&attr);

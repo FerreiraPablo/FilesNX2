@@ -20,8 +20,8 @@ void App::openProperties(int paneIdx, int viewIdx) {
     sheet_.title = cur.name;
     sheet_.propLines.clear();
     sheet_.propLines.push_back({tr("Kind"), kindLabel(cur.kind)});
-    if (cur.dir && p.loc.src == Src::Local) sheet_.propLines.push_back({tr("Size"), formatSize(localTotalSize(cur.path)) + tr(" (contents)")});
-    else if (!cur.dir) sheet_.propLines.push_back({tr("Size"), formatSize(cur.size)});
+    // No folder sizes anywhere, and no sizes at all in Trash.
+    if (!cur.dir && p.loc.src != Src::Trash) sheet_.propLines.push_back({tr("Size"), formatSize(cur.size)});
     sheet_.propLines.push_back({tr("Modified"), formatDateTime((time_t)cur.mtime)});
     sheet_.propLines.push_back({tr("Location"), p.loc.src == Src::Remote ? cur.path : cur.path});
     if (p.loc.src == Src::Remote) {

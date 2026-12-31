@@ -70,18 +70,18 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
         if (tr.first.contains(x, y)) {
             if (tr.second == 9201) {
                 bool any = false;
-                for (auto& it : lastDeletedItems_) {
-                    string err;
-                    // entry.path for a trashed local item is unknown until job runs; restore by sidecar scan:
-                    // find trash item whose original == it.path
-                    vector<Entry> bin; string e2;
-                    if (trashList(store_.trashDir(), bin, e2)) {
-                        for (auto& b : bin) {
-                            TrashMetaInfo meta;
-                            if (trashReadMeta(store_.trashDir(), b.path, meta) && meta.originalPath == it.path) {
-                                if (trashRestore(store_.trashDir(), b.path, err)) any = true;
-                            }
-                        }
+                // entry.path for a trashed local item is unknown until job runs; restore by sidecar scan:
+                // find trash items whose original is a deleted path (one listing + one sidecar pass).
+                vector<Entry> bin; string e2;
+                if (trashList(store_.trashDir(), bin, e2)) {
+                    std::set<string> want;
+                    for (auto& it : lastDeletedItems_) want.insert(it.path);
+                    for (auto& b : bin) {
+                        TrashMetaInfo meta;
+                        if (!trashReadMeta(store_.trashDir(), b.path, meta)) continue;
+                        if (!want.count(meta.originalPath)) continue;
+                        string err;
+                        if (trashRestore(store_.trashDir(), b.path, err)) any = true;
                     }
                 }
                 toast(any ? fx::tr("Restored") : fx::tr("Undo is no longer available"));

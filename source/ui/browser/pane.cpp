@@ -414,9 +414,10 @@ void App::drawGridItem(int paneIdx, int viewIdx, const RectF& cell, bool isFocus
                          : rend_.ellipsizeMiddle(name, fw::medium, fs, maxW);
     rend_.drawText(l1, cell.x + cell.w * 0.5f, nameY, fw::medium, fs,
                    beingDragged ? theme_.labelTertiary : theme_.label, 1, maxW);
-    // Size line is consistent for every file (folders have none); it can be
-    // turned off in Settings > Show File Size (Grid).
-    if (store_.settings.showGridSize && !e->dir) {
+    // Size line is consistent for every file (folders have none, and Trash
+    // shows no sizes at all); it can be turned off in Settings > Show File
+    // Size (Grid).
+    if (store_.settings.showGridSize && !e->dir && p.loc.src != Src::Trash) {
         rend_.drawText(formatSize(e->size), cell.x + cell.w * 0.5f, nameY + fs + 2, fw::regular, (type::caption) * textFactor_,
                        theme_.labelTertiary, 1);
     }
@@ -475,7 +476,7 @@ void App::drawListItem(int paneIdx, int viewIdx, const RectF& row, bool isFocus,
     float kindX = row.x + row.w * 0.58f;
     rend_.drawText(kindLabel(e->kind), kindX, cy - cfs * 0.5f - 1, fw::regular, cfs, theme_.labelSecondary);
     float sizeX = row.x + row.w * 0.74f;
-    rend_.drawText(e->dir ? std::string("—") : formatSize(e->size), sizeX, cy - cfs * 0.5f - 1, fw::regular, cfs, theme_.labelSecondary);
+    rend_.drawText((e->dir || p.loc.src == Src::Trash) ? std::string("—") : formatSize(e->size), sizeX, cy - cfs * 0.5f - 1, fw::regular, cfs, theme_.labelSecondary);
     float dateX = row.x + row.w - sp::s16;
     rend_.drawText(formatDate((time_t)e->mtime), dateX, cy - cfs * 0.5f - 1, fw::regular, cfs, theme_.labelSecondary, 2);
     if (isFocus) rend_.drawRROutline(row.x - 2, row.y - 2, row.w + 4, row.h + 4, rad::medium + 2, theme_.accent, 2.5f);

@@ -384,6 +384,7 @@ private:
     void refreshPane(int paneIdx);
     void finishPendingLists();
     void startFtpList(int paneIdx, const Loc& loc, const FtpConn& conn, const std::string& pass);
+    void startTrashList(int paneIdx, const Loc& loc, const std::string& trashDir); // async like FTP: trash scans can be slow with many items
     void addRecentFor(const Loc& loc);
     Loc effectiveHome() const;
 
