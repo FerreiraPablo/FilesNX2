@@ -71,34 +71,43 @@ void App::startUpdateDownload() {
 }
 
 void App::installDownloadedUpdate() {
+    auto failInstall = [&]() {
+        updateUiState_ = UpdateUiState::Failed;
+        updateFailStage_ = UpdateFailStage::Install;
+    };
     std::string src = store_.cacheDir() + "update.nro";
     if (!hasNroMagic(src) || fileSizeOf(src) < 1024 * 1024) {
         bootLog("update: install aborted, downloaded file invalid");
-        updateUiState_ = UpdateUiState::Failed;
+        failInstall();
         return;
     }
     std::string dst = ownNroPathForUpdate();
     if (dst.empty()) {
         bootLog("update: install aborted, own nro path not found");
-        updateUiState_ = UpdateUiState::Failed;
+        failInstall();
         return;
     }
-    std::string tmp = dst + ".new";
+    bootLog(("update: installing to " + dst).c_str());
+    // Overwrite in place (no rename dance: FS rename semantics around an
+    // existing/running .nro proved unreliable). Back up by copy first and
+    // restore on any failure; verify magic+size after writing.
     std::string bak = dst + ".bak";
-    unlink(tmp.c_str());
-    if (!copyFileLocal(src, tmp)) {
-        bootLog("update: install aborted, copy failed");
-        updateUiState_ = UpdateUiState::Failed;
+    bool hadDst = fileExists(dst);
+    if (hadDst && !copyFileLocal(dst, bak)) {
+        bootLog("update: install aborted, backup copy failed");
+        failInstall();
         return;
     }
-    unlink(bak.c_str());
-    bool hadDst = fileExists(dst);
-    if (hadDst) rename(dst.c_str(), bak.c_str());
-    if (rename(tmp.c_str(), dst.c_str()) != 0) {
-        if (hadDst) rename(bak.c_str(), dst.c_str());
-        unlink(tmp.c_str());
-        bootLog("update: install aborted, replace failed");
-        updateUiState_ = UpdateUiState::Failed;
+    if (!copyFileLocal(src, dst)) {
+        bootLog("update: install aborted, overwrite failed");
+        if (hadDst) copyFileLocal(bak, dst);
+        failInstall();
+        return;
+    }
+    if (!hasNroMagic(dst) || fileSizeOf(dst) != fileSizeOf(src)) {
+        bootLog("update: install aborted, verification failed");
+        if (hadDst) copyFileLocal(bak, dst);
+        failInstall();
         return;
     }
     if (hadDst) unlink(bak.c_str());
@@ -106,7 +115,7 @@ void App::installDownloadedUpdate() {
     std::string err;
     if (!nroLaunch(dst, err)) {
         bootLog(("update: relaunch failed: " + err).c_str());
-        updateUiState_ = UpdateUiState::Failed;
+        failInstall();
         return;
     }
     quit_ = true; // hbloader loads the new file next (same path as .nro launch)

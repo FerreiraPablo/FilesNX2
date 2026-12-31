@@ -193,6 +193,15 @@ bool tlsConnect(const std::string& host, int port, const bool* cancel, HttpsConn
     int bufSize = 256 * 1024;
     setsockopt(conn.fd, SOL_SOCKET, SO_RCVBUF, &bufSize, sizeof(bufSize));
     setsockopt(conn.fd, SOL_SOCKET, SO_SNDBUF, &bufSize, sizeof(bufSize));
+    {
+        int actual = 0;
+        socklen_t alen = sizeof(actual);
+        if (getsockopt(conn.fd, SOL_SOCKET, SO_RCVBUF, &actual, &alen) == 0) {
+            char buf[80];
+            snprintf(buf, sizeof(buf), "update: rcvbuf actual=%d", actual);
+            bootLog(buf);
+        }
+    }
     conn.bio.fd = conn.fd;
     conn.bio.cancel = cancel;
 
@@ -462,6 +471,9 @@ bool httpsFetch(const std::string& urlIn,
 }
 
 std::atomic<bool> g_checkRunning{false};
+bool g_checkCancel = false; // plain flag like Job::cancel (cross-thread bool read)
+pthread_t g_checkThread{};
+bool g_checkStarted = false;
 std::mutex g_resultMutex;
 UpdateInfo g_result;
 bool g_hasResult = false;
@@ -479,7 +491,7 @@ void checkWorker() {
             body.append(data, n);
             return true;
         },
-        nullptr, nullptr, err);
+        nullptr, &g_checkCancel, err);
     if (!ok) {
         info.failed = true;
         info.error = tooBig ? "Response too large." : err;
@@ -546,12 +558,14 @@ void* checkThreadTrampoline(void*) {
 
 void updaterStartCheck() {
     if (g_checkRunning.exchange(true)) return;
+    g_checkCancel = false;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 1024 * 1024);
     pthread_t th{};
     if (pthread_create(&th, &attr, checkThreadTrampoline, nullptr) == 0) {
-        pthread_detach(th);
+        g_checkThread = th;
+        g_checkStarted = true; // joinable: updaterShutdown() joins (never detached)
     } else {
         g_checkRunning = false;
         std::lock_guard<std::mutex> lk(g_resultMutex);
@@ -562,6 +576,14 @@ void updaterStartCheck() {
         g_hasResult = true;
     }
     pthread_attr_destroy(&attr);
+}
+
+void updaterShutdown() {
+    g_checkCancel = true;
+    if (g_checkStarted) {
+        pthread_join(g_checkThread, nullptr);
+        g_checkStarted = false;
+    }
 }
 
 void updaterPollMainThread() {

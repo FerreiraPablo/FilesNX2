@@ -24,7 +24,8 @@ struct UpdateInfo {
 string currentAppVersion();
 int compareAppVersions(const string& a, const string& b); // <0, 0, >0
 
-void updaterStartCheck();          // detached worker; no-op if already running
+void updaterStartCheck();          // worker thread; no-op if already running
+void updaterShutdown();            // cancel + join the check worker (app shutdown)
 void updaterPollMainThread();      // resolve pending hostnames (main thread only)
 bool updaterTakeResult(UpdateInfo& out); // consume a finished check result once
 

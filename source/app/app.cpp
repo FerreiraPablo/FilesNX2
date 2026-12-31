@@ -92,11 +92,17 @@ void App::shutdown() {
 #if defined(FEP_S2)
     if (pointerOpen_) { padPointerExit(&pointer_); pointerOpen_ = false; }
 #endif
+    // Stop all network workers BEFORE socket teardown: quitting mid-check or
+    // mid-download with detached/concurrent IO raced socketExit and crashed.
+    if (updateJobId_ >= 0)
+        for (auto& j : jobs_.snapshot())
+            if (j->id == updateJobId_) j->cancel = true;
+    updaterShutdown();   // cancel + join the check worker
+    jobs_.shutdown();    // joins the job worker (download aborts via cancel)
     thumbStop_ = true;
     if (thumbThread_.joinable()) thumbThread_.join();
     ensureNetworkExit();
     audioShutdown();
-    jobs_.shutdown();
     viewer_.openAnim.set(0);
     viewer_.tex.reset();
     viewer_.scaledCache.reset();
@@ -233,7 +239,10 @@ void App::frame(float dt) {
                 updateUpToDate_ = true;
                 if (updateUiState_ == UpdateUiState::Checking) updateUiState_ = UpdateUiState::Idle;
             } else {
-                if (updateUiState_ == UpdateUiState::Checking) updateUiState_ = UpdateUiState::Failed;
+                if (updateUiState_ == UpdateUiState::Checking) {
+                    updateUiState_ = UpdateUiState::Failed;
+                    updateFailStage_ = UpdateFailStage::Check;
+                }
             }
         }
     }
@@ -246,7 +255,10 @@ void App::frame(float dt) {
                 updateJobId_ = -1;
                 if (!j->failed) updateUiState_ = UpdateUiState::Downloaded;
                 else if (j->cancel) updateUiState_ = UpdateUiState::Available;
-                else updateUiState_ = UpdateUiState::Failed;
+                else {
+                    updateUiState_ = UpdateUiState::Failed;
+                    updateFailStage_ = UpdateFailStage::Download;
+                }
             }
             break;
         }

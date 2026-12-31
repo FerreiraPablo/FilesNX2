@@ -367,6 +367,7 @@ static const TrRow kTable[] = {
     {"Couldn't install the update", "No se pudo instalar la actualización", "Impossible d'installer la mise à jour", "Não foi possível instalar a atualização"},
     {"Update ready: %s", "Actualización lista: %s", "Mise à jour prête : %s", "Atualização pronta: %s"},
     {"Tap to restart and install", "Toca para reiniciar e instalar", "Appuie pour redémarrer et installer", "Toque para reiniciar e instalar"},
+    {"Download failed.", "La descarga falló.", "Échec du téléchargement.", "A descarga falhou."},
     {"Can't copy a folder into itself.", "No se puede copiar una carpeta dentro de sí misma.", "Impossible de copier un dossier dans lui-même.", "Não é possível copiar uma pasta para dentro dela mesma."},
     {"Cannot delete this item.", "No se puede eliminar este elemento.", "Impossible de supprimer cet élément.", "Não é possível excluir este item."},
 };

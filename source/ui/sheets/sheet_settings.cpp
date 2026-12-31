@@ -279,7 +279,11 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
                 sub = tr("Tap to restart and install");
                 break;
             case UpdateUiState::Failed:
-                lbl = tr("Check for Updates"); sub = tr("Couldn't check for updates"); break;
+                lbl = tr("Check for Updates");
+                sub = updateFailStage_ == UpdateFailStage::Install ? string(tr("Couldn't install the update"))
+                    : updateFailStage_ == UpdateFailStage::Download ? string(tr("Download failed."))
+                    : string(tr("Couldn't check for updates"));
+                break;
             default:
                 lbl = tr("Check for Updates");
                 sub = updateUpToDate_ ? string(tr("You're up to date")) : verSub;

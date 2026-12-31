@@ -315,6 +315,8 @@ private:
     // Update flow state, driven entirely from Settings > App (no toasts):
     enum class UpdateUiState { Idle, Checking, Available, Downloading, Downloaded, Failed };
     UpdateUiState updateUiState_ = UpdateUiState::Idle;
+    enum class UpdateFailStage { Check, Download, Install }; // what Failed row tap retries
+    UpdateFailStage updateFailStage_ = UpdateFailStage::Check;
     bool updateUpToDate_ = false; // last completed check said current version
     int updateJobId_ = -1;
     int updatePct_ = 0;

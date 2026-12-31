@@ -250,10 +250,18 @@ void App::sheetActivateFocused() {
                 if (ci == 0) {
                     switch (updateUiState_) {
                         case UpdateUiState::Idle:
-                        case UpdateUiState::Failed:
                             updateUiState_ = UpdateUiState::Checking;
                             updateUpToDate_ = false;
                             platform::updaterStartCheck();
+                            break;
+                        case UpdateUiState::Failed:
+                            if (updateFailStage_ == UpdateFailStage::Install) installDownloadedUpdate();
+                            else if (updateFailStage_ == UpdateFailStage::Download) startUpdateDownload();
+                            else {
+                                updateUiState_ = UpdateUiState::Checking;
+                                updateUpToDate_ = false;
+                                platform::updaterStartCheck();
+                            }
                             break;
                         case UpdateUiState::Checking:
                             break;

@@ -54,6 +54,11 @@ bool tcpConnectNb(const string& ip, int port, int timeoutMs, Progress* prog, int
     fdOut = -1;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { err = string("socket() failed: ") + strerror(errno); return false; }
+    {
+        int bufSize = 256 * 1024; // bulk transfers need a real window, not the few-KB default
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &bufSize, sizeof(bufSize));
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &bufSize, sizeof(bufSize));
+    }
     sockaddr_in sa{};
 #ifdef __SWITCH__
     sa.sin_len = sizeof(sa);
