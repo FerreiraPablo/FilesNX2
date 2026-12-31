@@ -497,7 +497,7 @@ private:
     void drawViewer();
     void viewerPointer(int kind, float x, float y);
 
-    // audio player (ui/ui/viewers/viewer_audio.cpp; engine/decoders in media/audio.cpp)
+    // audio player (ui/viewers/viewer_audio.cpp; engine/decoders in media/)
     bool loadAudioTrack(int idx, bool autoplay);
     void audioNextTrack(bool autoAdvance);
     void audioPrevTrack();

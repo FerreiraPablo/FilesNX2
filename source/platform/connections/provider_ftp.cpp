@@ -4,7 +4,7 @@
 namespace fx::platform::connections {
 namespace {
 
-// FTP provider: delegates to the raw-socket FTP client (connections/ftp_client.cpp)
+// FTP provider: delegates to the raw-socket FTP client (platform/connections/)
 // (free functions declared in fs.h).
 class FtpProvider : public IConnectionProvider {
 public:

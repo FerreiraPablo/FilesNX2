@@ -5,7 +5,7 @@
 // Namespace mirrors the directory: platform/connections/.
 namespace fx::platform::connections {
 
-// ---------- FTP client (raw BSD sockets; connections/ftp_client.cpp) ----------
+// ---------- FTP client (raw BSD sockets; connections/ftp_{network,session,data,ops}.cpp) ----------
 // Low-level protocol client behind the IConnectionProvider contract
 // (connections/connection.h). UI/jobs code should go through the provider;
 // only the provider implementation and network lifecycle call these directly.
