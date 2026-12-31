@@ -3,6 +3,10 @@
 #include <cmath>
 #include <cstdio>
 
+#ifdef __SWITCH__
+extern "C" u32 __nx_applet_exit_mode; // defined in main.cpp; 0 = return via hbloader
+#endif
+
 namespace fx {
 
 // ---------------- openers ----------------
@@ -213,11 +217,15 @@ int App::sheetFocusableCount() {
             return (int)sheet_.fields.size() + 4 + btns;
         }
         case SheetSettings: {
-            int n = 5; // theme, accent, text, reduceMotion, showHidden
-            n += 1;    // pin action
-            if (store_.hasPin()) n += 2; // remove pin, lock now
-            n += 1;    // quit
-            n += 1;    // close
+            // 4 category tabs, then the active tab's controls, then Done.
+            int n = 4;
+            switch (sheet_.settingsTab) {
+                case 0: n += 4; break; // theme, accent, text, reduceMotion
+                case 1: n += 4; break; // showHidden, showNroTitles, showGridSize, openDoubleTap
+                case 2: n += store_.hasPin() ? 3 : 1; break; // pin actions
+                default: n += 1; break; // quit
+            }
+            n += 1; // Done
             return n;
         }
         case SheetProperties: return 1;
@@ -241,7 +249,13 @@ void App::sheetActivateFocused() {
                 if (act == 9001) confirmedDelete();
                 else if (act == 9002) confirmedEmptyTrash();
                 else if (act == 9103) closeJsonEditor(true);
-                else if (act == 9200) { persistPanes(); store_.save(); quit_ = true; }
+                else if (act == 9200) {
+                    persistPanes(); store_.save();
+#ifdef __SWITCH__
+                    __nx_applet_exit_mode = 0; // return via hbloader to the homebrew menu
+#endif
+                    quit_ = true;
+                }
             }
             break;
         }
@@ -292,37 +306,54 @@ void App::sheetActivateFocused() {
             break;
         }
         case SheetSettings: {
-            // indices: 0 theme, 1 accent, 2 text, 3 reduceMotion, 4 showHidden, 5 pin, [6 removePin,7 lock], close
+            // Focus layout: 0..3 category tabs, then the active tab's controls
+            // (content indices restart at 4 per tab), then Done (last).
             auto& s = store_.settings;
-            if (fi == 0) { s.themeMode = (s.themeMode + 1) % 3; applyTheme(); store_.save(); }
-            else if (fi == 1) { s.accent = (s.accent + 1) % 5; applyTheme(); store_.save(); }
-            else if (fi == 2) { s.textScale = (s.textScale + 1) % 4; applyTheme(); store_.save(); }
-            else if (fi == 3) { s.reduceMotion = !s.reduceMotion; store_.save(); }
-            else if (fi == 4) {
-                s.showHidden = !s.showHidden; store_.save();
-                for (auto& p : panes_) rebuildView(p);
-            } else if (fi == 5) {
-                std::string pin;
-                bool ok = showSwkbd("", pin, store_.hasPin() ? "New PIN (4-8 digits)" : "Choose a PIN (4-8 digits)",
-                                    true, true, 8, 4);
-                if (ok && !pin.empty()) {
-                    store_.setPin(pin);
-                    store_.save();
-                    toast("PIN set — saved passwords re-encrypted");
+            if (fi < 4) { sheet_.settingsTab = fi; break; }
+            int ci = fi - 4;
+            int contentCount = sheet_.settingsTab == 0 ? 4
+                               : sheet_.settingsTab == 1 ? 4
+                               : sheet_.settingsTab == 2 ? (store_.hasPin() ? 3 : 1)
+                                                         : 1;
+            if (ci >= contentCount) { closeSheet(); break; } // Done
+            if (sheet_.settingsTab == 0) {
+                if (ci == 0) { s.themeMode = (s.themeMode + 1) % 3; applyTheme(); store_.save(); }
+                else if (ci == 1) { s.accent = (s.accent + 1) % kAccentCount; applyTheme(); store_.save(); }
+                else if (ci == 2) { s.textScale = (s.textScale + 1) % 4; applyTheme(); store_.save(); }
+                else if (ci == 3) { s.reduceMotion = !s.reduceMotion; store_.save(); }
+            } else if (sheet_.settingsTab == 1) {
+                if (ci == 0) {
+                    s.showHidden = !s.showHidden; store_.save();
+                    for (auto& p : panes_) rebuildView(p);
+                } else if (ci == 1) {
+                    s.showNroTitles = !s.showNroTitles; store_.save();
+                } else if (ci == 2) {
+                    s.showGridSize = !s.showGridSize; store_.save();
+                } else if (ci == 3) {
+                    s.openDoubleTap = !s.openDoubleTap; store_.save();
                 }
-            } else if (store_.hasPin() && fi == 6) {
-                store_.setPin("");
-                store_.save();
-                toast("PIN removed");
-            } else if (store_.hasPin() && fi == 7) {
-                closeSheet();
-                store_.lock();
-                locked_ = true;
-                lockPin_.clear(); lockErr.clear();
-            } else if (fi == (store_.hasPin() ? 8 : 6)) {
-                requestQuit();
-            } else {
-                closeSheet();
+            } else if (sheet_.settingsTab == 2) {
+                if (ci == 0) {
+                    std::string pin;
+                    bool ok = showSwkbd("", pin, store_.hasPin() ? "New PIN (4-8 digits)" : "Choose a PIN (4-8 digits)",
+                                        true, true, 8, 4);
+                    if (ok && !pin.empty()) {
+                        store_.setPin(pin);
+                        store_.save();
+                        toast("PIN set — saved passwords re-encrypted");
+                    }
+                } else if (store_.hasPin() && ci == 1) {
+                    store_.setPin("");
+                    store_.save();
+                    toast("PIN removed");
+                } else if (store_.hasPin() && ci == 2) {
+                    closeSheet();
+                    store_.lock();
+                    locked_ = true;
+                    lockPin_.clear(); lockErr.clear();
+                }
+            } else if (sheet_.settingsTab == 3) {
+                if (ci == 0) requestQuit();
             }
             break;
         }
@@ -595,7 +626,7 @@ void App::drawFtpFormSheet(bool clicked, float clickX, float clickY, float slide
             sheetActivateFocused();
             return;
         }
-        cy += rowH + sp::s4;
+        cy += rowH + sp::s12;
     }
 
     cy += sp::s8;
@@ -645,32 +676,91 @@ void App::drawFtpFormSheet(bool clicked, float clickX, float clickY, float slide
 
 void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slide) {
     float W = rend_.designW(), H = rend_.designH();
-    float pw = 580, ph = 680;
-    if (ph > H - 40) ph = H - 40;
-    float x = W * 0.5f - pw * 0.5f, y = (H - ph) * 0.5f + slide;
-    rend_.drawShadow(x, y, pw, ph, rad::xlarge, theme_.shadowCol, 24);
-    rend_.drawRR(x, y, pw, ph, rad::xlarge, theme_.panel);
-    float tfs = type::title * textFactor_;
-    rend_.drawText("Settings", x + sp::s32, y + sp::s24, fw::semibold, tfs, theme_.label);
     auto& s = store_.settings;
+    // Full-screen settings panel with a category sidebar. Slides in from
+    // the right with the sheet animation (snapped under Reduce Motion).
+    float x = slide * 4.0f;
+    rend_.drawRect(x, 0, W, H, theme_.panel);
+    const float sbW = 320;
+    rend_.drawRect(x, 0, sbW, H, theme_.bgSecondary);
+    rend_.drawRect(x + sbW - 1, 0, 1, H, theme_.separator);
+    float tfs = type::title * textFactor_;
+    rend_.drawText("Settings", x + sp::s32, sp::s32, fw::semibold, tfs, theme_.label);
 
-    float cy = y + sp::s24 + tfs + sp::s24;
+    struct Tab { const char* label; Icon icon; const char* sub; };
+    static const Tab kTabs[] = {
+        {"Appearance", Icon::Eye, "Theme, accent, text size and motion"},
+        {"Browsing", Icon::Folder, "Hidden files, app titles and grid sizes"},
+        {"Security", Icon::Lock, "PIN protection for saved passwords"},
+        {"App", Icon::Gear, "About and quitting"},
+    };
+    float tabY = sp::s32 + tfs + sp::s48;
+    // Sliding selection pill (Spring; snaps under Reduce Motion) + content
+    // transition trigger when the active tab changes.
+    {
+        float activeY = tabY + sheet_.settingsTab * (60 + sp::s12);
+        if (!sheet_.tabPillInit) { sheet_.tabPill.setCurve(0.35f, 0.9f); sheet_.tabPill.snap(activeY); sheet_.tabPillInit = true; }
+        sheet_.tabPill.target = activeY;
+        sheet_.tabPill.update(lastDt_ > 0 ? lastDt_ : 0.016f);
+        rend_.drawRR(x + sp::s16, sheet_.tabPill.x, sbW - sp::s32, 60, rad::medium, theme_.selectionFill);
+        if (sheet_.settingsTab != sheet_.settingsTabShown) {
+            sheet_.tabAnimDir = sheet_.settingsTab > sheet_.settingsTabShown ? 1 : -1;
+            sheet_.tabAnimT = 0.0f;
+            sheet_.settingsTabShown = sheet_.settingsTab;
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        float rowH = 60;
+        RectF rr{x + sp::s16, tabY, sbW - sp::s32, rowH};
+        bool active = sheet_.settingsTab == i;
+        rend_.drawIcon(kTabs[i].icon, rr.x + 24, rr.y + rowH * 0.5f, 22,
+                       active ? theme_.accent : theme_.labelSecondary);
+        float fs = type::body * textFactor_;
+        rend_.drawText(kTabs[i].label, rr.x + 44, rr.y + rowH * 0.5f - fs * 0.5f - 1, fw::semibold, fs,
+                       active ? theme_.label : theme_.labelSecondary);
+        if (sheet_.focusIdx == i)
+            rend_.drawRROutline(rr.x - 2, rr.y - 2, rr.w + 4, rr.h + 4, rad::medium + 2, theme_.accent, 2.5f);
+        tabY += rowH + sp::s12;
+        if (clicked && rr.contains(clickX, clickY)) {
+            sheet_.focusIdx = i;
+            sheetActivateFocused();
+            return;
+        }
+    }
+    // Content column for the active tab. Focus indices: tabs 0..3, then this
+    // tab's controls starting at 4, then Done (last). New tab content slides
+    // in from the direction of travel (snapped under Reduce Motion).
+    float slideOff = 0;
+    if (sheet_.tabAnimT < 1.0f) {
+        float dt = lastDt_ > 0 ? lastDt_ : 0.016f;
+        if (g_reduceMotion) sheet_.tabAnimT = 1.0f;
+        else sheet_.tabAnimT = std::min(1.0f, sheet_.tabAnimT + dt / 0.28f);
+        float e = 1.0f - std::pow(1.0f - sheet_.tabAnimT, 3.0f);
+        slideOff = (1.0f - e) * 40.0f * (float)sheet_.tabAnimDir;
+    }
+    float cx0 = x + sbW + sp::s32 + slideOff;
+    float cw = W - sbW - sp::s64;
+    rend_.drawText(kTabs[sheet_.settingsTab].label, cx0, sp::s32, fw::semibold, tfs, theme_.label);
+    float sfs = type::caption * textFactor_;
+    rend_.drawText(kTabs[sheet_.settingsTab].sub, cx0, sp::s32 + tfs + 12, fw::regular, sfs, theme_.labelSecondary);
+    float cy = sp::s32 + tfs + sfs + sp::s64;
+
     auto rowLabel = [&](const char* label, const char* sub) {
         float fs = type::body * textFactor_;
-        rend_.drawText(label, x + sp::s32, cy, fw::semibold, fs, theme_.label);
+        rend_.drawText(label, cx0, cy, fw::semibold, fs, theme_.label);
         if (sub) {
-            float sfs = type::caption * textFactor_;
-            rend_.drawText(sub, x + sp::s32, cy + fs + 2, fw::regular, sfs, theme_.labelSecondary);
+            float ss = type::caption * textFactor_;
+            rend_.drawText(sub, cx0, cy + fs + 6, fw::regular, ss, theme_.labelSecondary);
         }
-        return cy + fs + (sub ? 18 : 6) + sp::s8;
+        return cy + fs + (sub ? 24 : 16) + sp::s16;
     };
     auto focusRing = [&](const RectF& rr, int fi) {
         if (sheet_.focusIdx == fi) rend_.drawRROutline(rr.x - 3, rr.y - 3, rr.w + 6, rr.h + 6, rad::large + 3, theme_.accent, 2.5f);
     };
     auto segmented = [&](const std::vector<std::string>& opts, int current, int fi) {
         float segH = 38;
-        float segW = (pw - sp::s64) / (float)opts.size();
-        RectF area{x + sp::s32, cy, pw - sp::s64, segH};
+        float segW = cw / (float)opts.size();
+        RectF area{cx0, cy, cw, segH};
         rend_.drawRR(area.x, area.y, area.w, area.h, rad::pill, theme_.bgTertiary.withAlpha(170));
         rend_.drawRR(area.x + current * segW + 3, area.y + 3, segW - 6, segH - 6, rad::pill, theme_.panel);
         float fs = type::label * textFactor_;
@@ -679,45 +769,20 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
                            fw::semibold, fs, i == current ? theme_.label : theme_.labelSecondary, 1);
         }
         focusRing(area, fi);
-        cy += segH + sp::s16;
+        cy += segH + sp::s20;
         if (clicked && area.contains(clickX, clickY)) {
             int oi = std::min((int)opts.size() - 1, std::max(0, (int)((clickX - area.x) / segW)));
             sheet_.focusIdx = fi;
-            if (fi == 0) { s.themeMode = oi; applyTheme(); }
-            else if (fi == 2) { s.textScale = oi; applyTheme(); }
+            if (fi == 4) { s.themeMode = oi; applyTheme(); }
+            else if (fi == 6) { s.textScale = oi; applyTheme(); }
             store_.save();
             return true;
         }
         return false;
     };
-
-    cy = rowLabel("Appearance", "Light, dark, or follow the console theme");
-    if (segmented({"Auto", "Light", "Dark"}, s.themeMode, 0)) return;
-    cy = rowLabel("Accent Color", nullptr);
-    {
-        float cyRow = cy;
-        float d = 20;
-        for (int i = 0; i < 5; i++) {
-            float ccx = x + sp::s32 + d + i * (d * 2 + sp::s16);
-            Color ac = accentColor(i, darkNow_);
-            rend_.drawCircleFill(ccx, cyRow + d, d, ac);
-            if (s.accent == i) rend_.drawCircleRing(ccx, cyRow + d, d + 4, theme_.label, 2);
-            if (clicked && std::hypot(clickX - ccx, clickY - (cyRow + d)) < d + 6) {
-                s.accent = i; applyTheme(); store_.save();
-                sheet_.focusIdx = 1;
-                return;
-            }
-        }
-        RectF area{x + sp::s32, cyRow - 4, pw - sp::s64, 48};
-        focusRing(area, 1);
-        cy = cyRow + d * 2 + sp::s12;
-    }
-    cy = rowLabel("Text Size", nullptr);
-    if (segmented({"Small", "Medium", "Large", "Extra Large"}, s.textScale, 2)) return;
-
     auto toggleRow = [&](const char* label, bool val, int fi) {
         float rowH = 44;
-        RectF rr{x + sp::s32, cy, pw - sp::s64, rowH};
+        RectF rr{cx0, cy, cw, rowH};
         float fs2 = type::body * textFactor_;
         rend_.drawText(label, rr.x + sp::s8, rr.y + rowH * 0.5f - fs2 * 0.5f - 1, fw::regular, fs2, theme_.label);
         float sw2 = 52, sh = 30;
@@ -725,7 +790,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         rend_.drawRR(sx, sy, sw2, sh, rad::pill, val ? theme_.success : theme_.bgTertiary);
         rend_.drawCircleFill(sx + (val ? sw2 - 15 : 15), sy + sh * 0.5f, 12, Color(255,255,255));
         focusRing(rr, fi);
-        cy += rowH + sp::s4;
+        cy += rowH + sp::s12;
         if (clicked && rr.contains(clickX, clickY)) {
             sheet_.focusIdx = fi;
             sheetActivateFocused();
@@ -733,13 +798,9 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         }
         return false;
     };
-    if (toggleRow("Reduce Motion", s.reduceMotion, 3)) return;
-    if (toggleRow("Show Hidden Files", s.showHidden, 4)) return;
-
-    cy += sp::s12;
     auto actionRow = [&](const char* label, int fi, bool danger = false, const char* sub = nullptr) {
         float rowH = 44;
-        RectF rr{x + sp::s32, cy, pw - sp::s64, rowH};
+        RectF rr{cx0, cy, cw, rowH};
         float fs2 = type::body * textFactor_;
         rend_.drawText(label, rr.x + sp::s8, rr.y + rowH * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, danger ? theme_.danger : theme_.label);
         if (sub) {
@@ -748,7 +809,7 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
                            fw::regular, type::caption * textFactor_, theme_.labelSecondary);
         }
         focusRing(rr, fi);
-        cy += rowH + sp::s4;
+        cy += rowH + sp::s12;
         if (clicked && rr.contains(clickX, clickY)) {
             sheet_.focusIdx = fi;
             sheetActivateFocused();
@@ -756,18 +817,52 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         }
         return false;
     };
-    if (actionRow(store_.hasPin() ? "Change PIN" : "Set PIN", 5, false,
-                  store_.hasPin() ? "Unlocked" : "Protect saved passwords")) return;
-    if (store_.hasPin()) {
-        if (actionRow("Remove PIN", 6, true)) return;
-        if (actionRow("Lock Now", 7)) return;
+
+    if (sheet_.settingsTab == 0) {
+        cy = rowLabel("Appearance", "Light, dark, or follow the console theme");
+        if (segmented({"Auto", "Light", "Dark"}, s.themeMode, 4)) return;
+        cy = rowLabel("Accent Color", nullptr);
+        {
+            float cyRow = cy;
+            float d = 20;
+            for (int i = 0; i < kAccentCount; i++) {
+                float ccx = cx0 + sp::s32 + d + i * (d * 2 + sp::s16);
+                Color ac = accentColor(i, darkNow_);
+                rend_.drawCircleFill(ccx, cyRow + d, d, ac);
+                if (s.accent == i) rend_.drawCircleRing(ccx, cyRow + d, d + 4, theme_.label, 2);
+                if (clicked && std::hypot(clickX - ccx, clickY - (cyRow + d)) < d + 6) {
+                    s.accent = i; applyTheme(); store_.save();
+                    sheet_.focusIdx = 5;
+                    return;
+                }
+            }
+            RectF area{cx0, cyRow - 4, cw, 48};
+            focusRing(area, 5);
+            cy = cyRow + d * 2 + sp::s16;
+        }
+        cy = rowLabel("Text Size", nullptr);
+        if (segmented({"Small", "Medium", "Large", "Extra Large"}, s.textScale, 6)) return;
+        if (toggleRow("Reduce Motion", s.reduceMotion, 7)) return;
+    } else if (sheet_.settingsTab == 1) {
+        if (toggleRow("Show Hidden Files", s.showHidden, 4)) return;
+        if (toggleRow("Show App Titles (.nro)", s.showNroTitles, 5)) return;
+        if (toggleRow("Show File Size (Grid)", s.showGridSize, 6)) return;
+        if (toggleRow("Open Items with Double Tap on Touch", s.openDoubleTap, 7)) return;
+    } else if (sheet_.settingsTab == 2) {
+        if (actionRow(store_.hasPin() ? "Change PIN" : "Set PIN", 4, false,
+                      store_.hasPin() ? "Unlocked" : "Protect saved passwords")) return;
+        if (store_.hasPin()) {
+            if (actionRow("Remove PIN", 5, true)) return;
+            if (actionRow("Lock Now", 6)) return;
+        }
+    } else {
+        if (actionRow("Quit Files", 4, true, "Return to homebrew menu")) return;
     }
-    if (actionRow("Quit Files", store_.hasPin() ? 8 : 6, true, "Return to homebrew menu")) return;
 
     // close button bottom-right
     {
         float bw = 130, bh = 42;
-        float bx = x + pw - sp::s32 - bw, by = y + ph - bh - sp::s24;
+        float bx = x + W - sp::s32 - bw, by = H - bh - sp::s24;
         RectF br{bx, by, bw, bh};
         int fi = sheetFocusableCount() - 1;
         bool focused = sheet_.focusIdx == fi;
@@ -777,9 +872,6 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         rend_.drawText("Done", bx + bw * 0.5f, by + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2, theme_.label, 1);
         if (clicked && br.contains(clickX, clickY)) closeSheet();
     }
-    float vfs = type::caption * textFactor_;
-    rend_.drawText("File Explorer Premium · Inter everywhere", x + sp::s32, y + ph - sp::s24 - 14,
-                   fw::regular, vfs, theme_.labelTertiary);
 }
 
 void App::drawPropertiesSheet(bool clicked, float clickX, float clickY, float slide) {
@@ -858,7 +950,7 @@ void App::drawJobsSheet(bool clicked, float clickX, float clickY, float slide) {
             rend_.drawText("Cancel", bx + bw * 0.5f, by + bh * 0.5f - bfs * 0.5f - 1, fw::semibold, bfs, theme_.danger, 1);
             if (clicked && br.contains(clickX, clickY)) { j->cancel = true; return; }
         }
-        cy += rowH + sp::s8;
+        cy += rowH + sp::s12;
     }
     // close
     float bw = 130, bh = 42;

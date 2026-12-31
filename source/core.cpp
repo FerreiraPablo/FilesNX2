@@ -490,7 +490,7 @@ EntryKind kindForName(const string& name, bool dir) {
     if (in("jpg jpeg png gif webp bmp avif tiff tif")) return EntryKind::Image;
     if (in("mp4 mkv webm avi mov m4v")) return EntryKind::Video;
     if (in("mp3 wav flac ogg m4a aac opus")) return EntryKind::Audio;
-    if (in("txt md log pdf doc docx")) return EntryKind::Text;
+    if (in("txt md log pdf doc docx keys conf yaml yml toml properties env text asc sh")) return EntryKind::Text;
     if (in("zip rar 7z tar gz bz2 xz")) return EntryKind::Archive;
     if (in("c cpp h hpp rs py js ts json xml html css lua")) return EntryKind::Code;
     if (in("nro nsp nca")) return EntryKind::App;
@@ -624,6 +624,9 @@ void Store::load() {
     s.textScale = getI("textScale", 1);
     s.reduceMotion = getB("reduceMotion", false);
     s.showHidden = getB("showHidden", false);
+    s.showNroTitles = getB("showNroTitles", false);
+    s.showGridSize = getB("showGridSize", true);
+    s.openDoubleTap = getB("openDoubleTap", true);
     s.splitCount = getI("splitCount", 1);
     s.pinSaltHex = getS("pinSaltHex");
     s.pinHashHex = getS("pinHashHex");
@@ -667,7 +670,7 @@ void Store::save() {
     auto putS = [&](const char* k, const string& v) { Json e; e.type = Json::Str; e.s = v; j.obj.push_back({k, e}); };
     auto putF = [&](const char* k, double v) { Json e; e.type = Json::Num; e.n = v; j.obj.push_back({k, e}); };
     putI("themeMode", s.themeMode); putI("accent", s.accent); putI("textScale", s.textScale);
-    putB("reduceMotion", s.reduceMotion); putB("showHidden", s.showHidden); putI("splitCount", s.splitCount);
+    putB("reduceMotion", s.reduceMotion); putB("showHidden", s.showHidden); putB("showNroTitles", s.showNroTitles); putB("showGridSize", s.showGridSize); putB("openDoubleTap", s.openDoubleTap); putI("splitCount", s.splitCount);
     putS("pinSaltHex", s.pinSaltHex); putS("pinHashHex", s.pinHashHex);
     putF("divider1", s.divider1); putF("divider2", s.divider2);
     j.obj.push_back({"favorites", strArr(s.favorites)});

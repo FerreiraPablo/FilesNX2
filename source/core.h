@@ -85,6 +85,7 @@ enum class EntryKind { Folder, Image, Video, Audio, Text, Archive, Code, App, Ot
 
 struct Entry {
     string name;
+    string displayName; // optional friendly label (e.g. .nro nacp title); empty = use name
     string path;       // within source (local absolute, ftp remote path, trash item name)
     bool dir = false;
     long long size = 0;
@@ -117,6 +118,9 @@ struct Settings {
     int textScale = 1;          // 0 S, 1 M, 2 L, 3 XL
     bool reduceMotion = false;
     bool showHidden = false;
+    bool showNroTitles = false; // show .nro nacp titles instead of filenames (default: filenames)
+    bool showGridSize = true;   // show file size under the name in grid view
+    bool openDoubleTap = true;  // touch: double-tap opens items (single tap selects)
     int splitCount = 1;
     string pinSaltHex;          // empty = no PIN
     string pinHashHex;          // sha256(salt || pin) hex
