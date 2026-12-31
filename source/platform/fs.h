@@ -48,7 +48,7 @@ bool trashDeleteItem(const string& trashDir, const string& itemName, string& err
 // trash contents, favorites) is preserved.
 void cleanupOrphanFiles(const string& trashDir, const string& cacheDir);
 
-// ---------- FTP (raw BSD sockets; see fs.cpp) ----------
+// ---------- FTP (raw BSD sockets; platform/ftp.cpp) ----------
 bool ftpList(const FtpConn& conn, const string& pass, const string& remotePath,
              vector<Entry>& out, string& err);
 bool ftpTest(const FtpConn& conn, const string& pass, string& err);

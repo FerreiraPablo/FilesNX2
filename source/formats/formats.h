@@ -4,11 +4,27 @@
 namespace fx {
 class App;
 
-// One entry in the file-format registry: how a file kind is opened.
-// Handlers are tried in ascending priority by App::tryOpenWithFormats;
-// the first whose matches() returns true handles the open. Adding a new
-// format = one registry entry here (plus its opener/viewer); openEntry and
-// the rest of the UI do not change.
+// File-format registry + viewer/editor component contract.
+//
+// Each file kind is handled by an independent UI component module that
+// exposes the same App-method quintet (open*/draw*/ *Pointer/update*/close*/
+// finishClose*) plus its state struct in app/states.h:
+//   image viewer/editor  ui/viewer_image.cpp     ViewerState
+//   audio player         ui/viewer_audio.cpp     AudioState (engine: media/)
+//   text reader          ui/viewer_text.cpp      TextState
+//   Markdown renderer    ui/viewer_markdown.cpp  (used by the text reader)
+//   JSON editor          ui/editor_json.cpp      JsonState
+//   archive extraction   formats/archive_extract.cpp
+//   .nro launch          formats/formats_nro.cpp
+// Shared document loading (local/remote) lives in ui/doc_io.*, and remote
+// access goes through platform/connection.h providers — components never
+// depend on a protocol directly.
+//
+// Adding a format: (1) write the component module + state struct,
+// (2) add one FileFormatHandler row in formats.cpp. Handlers are tried in
+// ascending priority by App::tryOpenWithFormats; the first whose matches()
+// returns true handles the open. openEntry and the rest of the UI do not
+// change.
 // ---------- .nro metadata / launch (local files; formats_nro.cpp) ----------
 struct NroMeta {
     bool valid = false;       // header + asset header parsed

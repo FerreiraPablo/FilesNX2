@@ -85,10 +85,13 @@ Test fixtures can be regenerated with `tools/gen_fixtures.py`
 
 ## Layout
 
-- `source/` — app code (CPU renderer in `render.*`, filesystem/FTP
-  providers + jobs in `fs.*`, settings/crypto in `core.*`, screens
-  in `ui.*`/`sheets.*`/`viewer.cpp`/`textview.cpp`, input in
-  `input.cpp`)
+- `source/` — app code, split by area: `app/` (lifecycle + viewer
+  states), `core/` (store/settings/theme/i18n), `platform/` (local fs,
+  FTP client behind the `connection.h` provider contract, jobs),
+  `render/` (CPU renderer), `ui/` (screens, input, and one module per
+  file handler — `viewer_image`/`viewer_text`/`viewer_markdown`/
+  `viewer_audio`/`editor_json`), `media/` (audio engine/decoders),
+  `formats/` (format-handler registry, `.nro`, archive extraction)
 - `romfs/assets/` — Inter fonts, Kenney input prompts & cursors,
   generated glyph icons (`tools/gen_icons.py`), desktop-style file
   icons (`romfs/assets/fileicons/`, extracted desktop-style set)

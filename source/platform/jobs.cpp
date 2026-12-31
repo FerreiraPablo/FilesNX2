@@ -246,7 +246,7 @@ void JobRunner::runJob(Job& job) {
         job.status = job.moveMode ? tr("Moving…") : tr("Copying…");
         // resolve conns via thread-local? conns passed through Loc conn ids resolved by UI into pass fields,
         // but we need FtpConn objects: apps embeds them in Job via globals set at enqueue — see runJobFtp below.
-        // To keep fs.cpp self-contained we re-resolve through a UI-provided registry:
+        // To keep jobs.cpp self-contained we re-resolve through a UI-provided registry:
         extern const FtpConn* jobResolveConn(int id);
         // NOTE: implemented in app.cpp via a global registry pointer.
         const FtpConn* srcConn = job.srcLoc.src == Src::Remote ? jobResolveConn(job.srcLoc.conn) : nullptr;

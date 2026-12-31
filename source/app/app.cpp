@@ -48,7 +48,7 @@ bool App::init(SDL_Window* win, SDL_Renderer* r) {
     store_.load();
     setLanguage(store_.settings.language);
     ensureNetworkInit(); // init already ran in userAppInit; this traces the results
-    cleanupOrphanFiles(store_.trashDir(), store_.cacheDir()); // upgrade sweep (see fs.cpp)
+    cleanupOrphanFiles(store_.trashDir(), store_.cacheDir()); // upgrade sweep (see platform/fs_local.cpp)
     jobs_.init();
     thumbStop_ = false;
     try {
@@ -938,14 +938,7 @@ void App::openAppEntry(int paneIdx, int viewIdx) {
     launchNroEntry(cur.path);
 }
 
-void App::openArchiveEntry(int paneIdx, int viewIdx) {
-    Pane& p = panes_[paneIdx];
-    const Entry* e = entryAt(paneIdx, viewIdx);
-    if (!e) return;
-    Entry cur = *e;
-    if (extOf(cur.name) == "zip") enqueueExtract(p.loc, cur);
-    else toast(tr("Only ZIP archives can be extracted here"));
-}
+// openArchiveEntry + enqueueExtract live in formats/archive_extract.cpp.
 
 void App::openTextEntry(int paneIdx, int viewIdx) {
     openTextViewer(paneIdx, viewIdx);
