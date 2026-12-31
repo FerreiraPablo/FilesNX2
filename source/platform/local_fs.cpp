@@ -70,43 +70,68 @@ bool localRename(const string& from, const string& to, string& err) {
     err = trf("Could not move: %s", strerror(errno));
     return false;
 }
-static bool removeRec(const string& path, string& err) {
-    // Idempotent deletion: an already-gone item is success, not failure.
-    // Listings can be stale and jobs/listings run on different threads;
-    // "not found" must never fail an otherwise-completed delete/empty.
+// Idempotent deletion by relative component name: chdir into each folder
+// so no operation ever sees a long full path. (Full-path recursion fails
+// ENAMETOOLONG partway down deep trees — e.g. self-nested folders left in
+// Trash — and deletes nothing.) An already-gone item is success: listings
+// can be stale and jobs/listings run on different threads.
+static bool removeRecRel(const string& name, string& err) {
     struct stat st;
-    if (stat(path.c_str(), &st) != 0) {
+    if (stat(name.c_str(), &st) != 0) {
         if (errno == ENOENT) return true;
         err = tr("Item not found.");
         return false;
     }
-    if (S_ISDIR(st.st_mode)) {
-        DIR* d = opendir(path.c_str());
-        if (!d && errno == ENOENT) return true;
-        if (d) {
-            struct dirent* ent;
-            while ((ent = readdir(d)) != nullptr) {
-                string n = ent->d_name;
-                if (n == "." || n == "..") continue;
-                if (!removeRec(joinPath(path, n), err)) { closedir(d); return false; }
-            }
-            closedir(d);
-        }
-        if (rmdir(path.c_str()) != 0) {
-            if (errno == ENOENT) return true;
-            err = trf("Could not delete folder: %s", strerror(errno));
-            return false;
-        }
-    } else {
-        if (unlink(path.c_str()) != 0) {
+    if (!S_ISDIR(st.st_mode)) {
+        if (unlink(name.c_str()) != 0) {
             if (errno == ENOENT) return true;
             err = trf("Could not delete: %s", strerror(errno));
             return false;
         }
+        return true;
+    }
+    if (chdir(name.c_str()) != 0) {
+        if (errno == ENOENT) return true;
+        err = trf("Could not open folder: %s", strerror(errno));
+        return false;
+    }
+    vector<string> children;
+    if (DIR* d = opendir(".")) {
+        struct dirent* ent;
+        while ((ent = readdir(d)) != nullptr) {
+            string n = ent->d_name;
+            if (n != "." && n != "..") children.push_back(n);
+        }
+        closedir(d);
+    }
+    bool ok = true;
+    for (auto& ch : children) {
+        if (!removeRecRel(ch, err)) { ok = false; break; }
+    }
+    if (chdir("..") != 0) return false;
+    if (!ok) return false;
+    if (rmdir(name.c_str()) != 0) {
+        if (errno == ENOENT) return true;
+        err = trf("Could not delete folder: %s", strerror(errno));
+        return false;
     }
     return true;
 }
-bool localRemoveRecursive(const string& path, string& err) { return removeRec(path, err); }
+bool localRemoveRecursive(const string& path, string& err) {
+    string base = baseNameOf(path);
+    if (base.empty() || base == "." || base == "..") { err = tr("Cannot delete this item."); return false; }
+    string parent = dirNameOf(path);
+    char cwdBuf[1024];
+    bool haveCwd = getcwd(cwdBuf, sizeof(cwdBuf)) != nullptr;
+    if (!parent.empty() && chdir(parent.c_str()) != 0) {
+        if (errno == ENOENT) return true; // parent (and item) already gone
+        err = trf("Could not open folder: %s", strerror(errno));
+        return false;
+    }
+    bool ok = removeRecRel(base, err);
+    if (haveCwd) chdir(cwdBuf);
+    return ok;
+}
 
 long long localTotalSize(const string& path) {
     struct stat st;
@@ -144,6 +169,10 @@ bool localCopyRecursive(const string& src, const string& dst, string& err, Progr
     struct stat st;
     if (stat(src.c_str(), &st) != 0) { err = tr("Source not found."); return false; }
     if (S_ISDIR(st.st_mode)) {
+        // Copying a folder into itself would recurse forever, creating an
+        // ever-deeper nest until paths fail. Refuse at the platform layer
+        // (callers also filter this in App::enqueueTransfer).
+        if (dst == src || startsWith(dst, src + "/")) { err = tr("Can't copy a folder into itself."); return false; }
         if (mkdir(dst.c_str(), 0777) != 0 && errno != EEXIST) {
             err = trf("Could not create folder: %s", strerror(errno)); return false;
         }

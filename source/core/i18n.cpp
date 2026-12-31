@@ -337,6 +337,8 @@ static const TrRow kTable[] = {
     {"Merge", "Combinar", "Fusionner", "Mesclar"},
     {"Do this for all items", "Hacer esto para todos los elementos", "Appliquer à tous les éléments", "Fazer isso para todos os itens"},
     {"%d of %d", "%d de %d", "%d sur %d", "%d de %d"},
+    {"Can't copy a folder into itself.", "No se puede copiar una carpeta dentro de sí misma.", "Impossible de copier un dossier dans lui-même.", "Não é possível copiar uma pasta para dentro dela mesma."},
+    {"Cannot delete this item.", "No se puede eliminar este elemento.", "Impossible de supprimer cet élément.", "Não é possível excluir este item."},
 };
 
 const char* tr(const char* en) {

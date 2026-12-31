@@ -248,7 +248,7 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
         if (!e) return;
         if (ptr_.ctrlHeld) {
             if (p.selected.count(e->path)) p.selected.erase(e->path); else p.selected.insert(e->path);
-            enterSelecting(pi, true);
+            enterSelecting(pi, !p.selected.empty()); // unselecting the last item exits selecting mode
             ptr_.candidateDrag = true;
         } else if (ptr_.shiftHeld && !p.selected.empty()) {
             // range from nearest selected index to vi
@@ -441,6 +441,7 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
             if (e) {
                 if (p.selected.count(e->path)) p.selected.erase(e->path);
                 else p.selected.insert(e->path);
+                if (p.selected.empty()) enterSelecting(ptr_.downPane, false);
             }
         }
     }
@@ -458,6 +459,7 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
             if (p.selecting) {
                 const Entry* e = entryAt(pi, vi);
                 if (e) { if (p.selected.count(e->path)) p.selected.erase(e->path); else p.selected.insert(e->path); }
+                if (p.selected.empty()) enterSelecting(pi, false);
             } else if (store_.settings.openDoubleTap) {
                 bool dbl = ptr_.lastClickPane == pi && ptr_.lastClickIdx == vi &&
                            timeSec_ - ptr_.lastClickT < 0.5;

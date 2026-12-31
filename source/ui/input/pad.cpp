@@ -421,6 +421,7 @@ void App::padAction(uint64_t down, float dt) {
             if (!e) return;
             if (p.selecting) {
                 if (p.selected.count(e->path)) p.selected.erase(e->path); else p.selected.insert(e->path);
+                if (p.selected.empty()) enterSelecting(activePane_, false);
                 return;
             }
             // A tap opens on release; holding A for >=300ms grabs for drag
@@ -453,6 +454,7 @@ void App::padAction(uint64_t down, float dt) {
             if (e) {
                 enterSelecting(activePane_, true);
                 if (p.selected.count(e->path)) p.selected.erase(e->path); else p.selected.insert(e->path);
+                if (p.selected.empty()) enterSelecting(activePane_, false);
             }
         }
         return;

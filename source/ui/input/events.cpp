@@ -272,6 +272,7 @@ bool App::keyAction(const SDL_Event& e) {
                 if (p.selecting) { // toggle focused
                     const Entry* en = entryAt(ap, p.focusIdx);
                     if (en) { if (p.selected.count(en->path)) p.selected.erase(en->path); else p.selected.insert(en->path); }
+                    if (p.selected.empty()) enterSelecting(ap, false);
                 } else openEntry(ap, p.focusIdx);
             } else if (zone_ == Zone::Sidebar) activateSideRow(sidebarFocus_);
             else if (zone_ == Zone::Header) {
@@ -290,6 +291,7 @@ bool App::keyAction(const SDL_Event& e) {
                 if (en && !p.view.empty()) {
                     enterSelecting(ap, true);
                     if (p.selected.count(en->path)) p.selected.erase(en->path); else p.selected.insert(en->path);
+                    if (p.selected.empty()) enterSelecting(ap, false);
                 }
             }
             return true;
