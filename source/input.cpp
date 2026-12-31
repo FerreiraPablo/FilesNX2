@@ -1,4 +1,5 @@
 #include "app.h"
+#include "audio.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -133,6 +134,17 @@ void App::onEvent(const SDL_Event& e) {
                 else if (k == SDLK_END) json_.scrollT = jsonMaxScroll();
                 break;
             }
+            if (player_.open) {
+                SDL_Keycode k = e.key.keysym.sym;
+                if (player_.closing) break;
+                if (k == SDLK_ESCAPE) closeAudioPlayer();
+                else if (k == SDLK_SPACE || k == SDLK_RETURN) toggleAudioPlay();
+                else if (k == SDLK_LEFT) audioSeek(audioPosition() - 10.0);
+                else if (k == SDLK_RIGHT) audioSeek(audioPosition() + 10.0);
+                else if (k == SDLK_UP) { player_.volume = std::min(1.0f, player_.volume + 0.1f); audioSetVolume(player_.volume); }
+                else if (k == SDLK_DOWN) { player_.volume = std::max(0.0f, player_.volume - 0.1f); audioSetVolume(player_.volume); }
+                break;
+            }
             if (viewer_.open) {
                 SDL_Keycode k = e.key.keysym.sym;
                 if (viewer_.closing) break;
@@ -169,13 +181,17 @@ void App::onEvent(const SDL_Event& e) {
             float y = e.tfinger.y * rend_.designH();
             fingers_[e.tfinger.fingerId] = {x, y};
             lastInput_ = LastInput::Touch;
-            if (viewer_.open) {
+            if (player_.open) {
+                if (fingers_.size() == 1) playerPointer(0, x, y);
+            } else if (viewer_.open) {
                 if (fingers_.size() == 2) {
                     auto it = fingers_.begin();
                     float x1 = it->second.first, y1 = it->second.second; ++it;
                     float x2 = it->second.first, y2 = it->second.second;
                     pinchD0_ = sqrtf(dist2(x1, y1, x2, y2));
                     pinchZoom0_ = viewer_.zoomT;
+                    pinchMidX0_ = (x1 + x2) * 0.5f;
+                    pinchMidY0_ = (y1 + y2) * 0.5f;
                 } else if (fingers_.size() == 1) {
                     viewerPointer(0, x, y);
                 }
@@ -189,13 +205,37 @@ void App::onEvent(const SDL_Event& e) {
             float y = e.tfinger.y * rend_.designH();
             fingers_[e.tfinger.fingerId] = {x, y};
             lastInput_ = LastInput::Touch;
-            if (viewer_.open) {
+            if (player_.open) {
+                if (fingers_.size() == 1) playerPointer(1, x, y);
+            } else if (viewer_.open) {
                 if (fingers_.size() == 2 && pinchD0_ > 1) {
                     auto it = fingers_.begin();
                     float x1 = it->second.first, y1 = it->second.second; ++it;
                     float x2 = it->second.first, y2 = it->second.second;
                     float d = sqrtf(dist2(x1, y1, x2, y2));
-                    viewer_.zoomT = std::max(0.05f, std::min(12.0f, pinchZoom0_ * d / pinchD0_));
+                    float mx = (x1 + x2) * 0.5f, my = (y1 + y2) * 0.5f;
+                    float zOld = viewer_.zoomT;
+                    float zNew = std::max(0.05f, std::min(12.0f, pinchZoom0_ * d / pinchD0_));
+                    if (zOld > 0) {
+                        // Anchor the image point under the pinch midpoint:
+                        // zooming keeps that point under the fingers, and
+                        // midpoint travel pans along.
+                        float W = rend_.designW(), H = rend_.designH();
+                        float cx = W * 0.5f, cy = (60.0f + (H - 44.0f)) * 0.5f;
+                        float r = zNew / zOld;
+                        viewer_.panXT = mx - cx - (mx - cx - viewer_.panXT) * r + (mx - pinchMidX0_);
+                        viewer_.panYT = my - cy - (my - cy - viewer_.panYT) * r + (my - pinchMidY0_);
+                        float availW = W - 32, availH = (H - 44.0f) - 60.0f - 16.0f;
+                        if (viewer_.iw > 0 && viewer_.ih > 0) {
+                            float base = std::min(availW / (float)viewer_.iw, availH / (float)viewer_.ih);
+                            float limX = std::max(0.0f, (viewer_.iw * base * zNew - availW) * 0.5f) + 80;
+                            float limY = std::max(0.0f, (viewer_.ih * base * zNew - availH) * 0.5f) + 80;
+                            viewer_.panXT = std::max(-limX, std::min(limX, viewer_.panXT));
+                            viewer_.panYT = std::max(-limY, std::min(limY, viewer_.panYT));
+                        }
+                    }
+                    viewer_.zoomT = zNew;
+                    pinchMidX0_ = mx; pinchMidY0_ = my;
                 } else if (fingers_.size() == 1) {
                     viewerPointer(1, x, y);
                 }
@@ -209,7 +249,10 @@ void App::onEvent(const SDL_Event& e) {
             float x = e.tfinger.x * rend_.designW();
             float y = e.tfinger.y * rend_.designH();
             fingers_.erase(e.tfinger.fingerId);
-            if (viewer_.open) {
+            if (player_.open) {
+                playerPointer(2, x, y);
+                if (fingers_.empty()) pinchD0_ = 0;
+            } else if (viewer_.open) {
                 viewerPointer(2, x, y);
                 if (fingers_.empty()) pinchD0_ = 0;
             } else if (ptr_.down && ptr_.touch && e.tfinger.fingerId == ptr_.id) {
@@ -352,6 +395,15 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
     if (sheet_.kind != SheetNone) {
         sheetClickX_ = x; sheetClickY_ = y; sheetClickQueued_ = true;
         zone_ = Zone::Sheet;
+        return;
+    }
+    if (player_.open) {
+        if (player_.closing) return;
+        if (!touch) {
+            ptr_.down = true; ptr_.touch = false; ptr_.id = id;
+            ptr_.x = ptr_.sx = x; ptr_.y = ptr_.sy = y;
+            playerPointer(0, x, y);
+        }
         return;
     }
     if (viewer_.open) {
@@ -621,6 +673,11 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
 
 void App::pointerMove(float x, float y) {
     if (!ptr_.down) return;
+    if (player_.open && !ptr_.touch) {
+        playerPointer(1, x, y);
+        ptr_.x = x; ptr_.y = y;
+        return;
+    }
     if (viewer_.open && !ptr_.touch) {
         viewerPointer(1, x, y);
         ptr_.x = x; ptr_.y = y;
@@ -702,6 +759,7 @@ void App::pointerMove(float x, float y) {
 }
 
 void App::pointerUp(float x, float y, bool touch, int id, int button) {
+    if (player_.open) { if (!touch) { playerPointer(2, x, y); ptr_.down = false; } return; }
     if (viewer_.open) { if (!touch) { viewerPointer(2, x, y); ptr_.down = false; } return; }
     if (text_.open) { ptr_.down = false; text_.dragging = false; return; }
     if (json_.open) {
@@ -741,6 +799,7 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
             p.selected.clear();
             enterSelecting(ptr_.downPane, false);
         }
+        ptr_.lastClickT = 0; // empty tap also resets any pending double-tap
         ptr_.down = false;
         ptr_.rubberCandidate = false;
         ptr_.downPane = -1;
@@ -760,7 +819,10 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
         }
     }
 
-    // tap (touch) opens; mouse release after click does nothing extra
+    // Tap (touch): opens directly, or — with the double-tap setting (the
+    // default, mirroring mouse click-to-select / double-click-to-open) —
+    // first tap selects/focuses, second tap within 0.4s on the same item
+    // opens it. In selecting mode a tap toggles selection as before.
     int tapIdx = ptr_.downViewIdx >= 0 ? ptr_.downViewIdx : ptr_.tapViewIdx;
     if (touch && ptr_.downPane >= 0 && tapIdx >= 0 && !ptr_.moved && !ptr_.rubber && !ptr_.longPressed) {
         int pi = ptr_.downPane, vi = tapIdx;
@@ -770,6 +832,18 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
             if (p.selecting) {
                 const Entry* e = entryAt(pi, vi);
                 if (e) { if (p.selected.count(e->path)) p.selected.erase(e->path); else p.selected.insert(e->path); }
+            } else if (store_.settings.openDoubleTap) {
+                bool dbl = ptr_.lastClickPane == pi && ptr_.lastClickIdx == vi &&
+                           timeSec_ - ptr_.lastClickT < 0.5;
+                if (dbl) {
+                    ptr_.lastClickT = 0;
+                    openEntry(pi, vi);
+                } else {
+                    ptr_.lastClickPane = pi; ptr_.lastClickIdx = vi; ptr_.lastClickT = timeSec_;
+                    const Entry* e = entryAt(pi, vi);
+                    p.focusIdx = vi;
+                    if (e && !e->path.empty()) { p.selected.clear(); p.selected.insert(e->path); }
+                }
             } else {
                 openEntry(pi, vi);
             }
@@ -785,6 +859,7 @@ void App::pointerUp(float x, float y, bool touch, int id, int button) {
 }
 
 void App::pointerWheel(float dy) {
+    if (player_.open) { audioSeek(audioPosition() + (dy > 0 ? 10.0 : -10.0)); return; }
     if (sheet_.kind == SheetNone && text_.open) { textScrollBy(-dy * 90.0f); return; }
     if (sheet_.kind == SheetNone && json_.open) { jsonScrollBy(-dy * 90.0f); return; }
     if (sheet_.kind != SheetNone || viewer_.open || locked_) {
@@ -1102,6 +1177,35 @@ void App::pollPad(float dt) {
 
     if (sheet_.kind != SheetNone) {
         handleSheetPad(down);
+        return;
+    }
+
+    if (player_.open) {
+        if (player_.closing) return;
+        // player controller controls
+        if (down & HidNpadButton_A) toggleAudioPlay();
+        if (down & HidNpadButton_B) closeAudioPlayer();
+        if (down & HidNpadButton_L) audioPrevTrack();
+        if (down & HidNpadButton_R) audioNextTrack(false);
+        if (down & HidNpadButton_Left) audioSeek(audioPosition() - 10.0);
+        if (down & HidNpadButton_Right) audioSeek(audioPosition() + 10.0);
+        if (down & HidNpadButton_Up) {
+            player_.volume = std::min(1.0f, player_.volume + 0.1f);
+            audioSetVolume(player_.volume);
+            toast("Volume " + std::to_string((int)(player_.volume * 100)) + "%");
+        }
+        if (down & HidNpadButton_Down) {
+            player_.volume = std::max(0.0f, player_.volume - 0.1f);
+            audioSetVolume(player_.volume);
+            toast("Volume " + std::to_string((int)(player_.volume * 100)) + "%");
+        }
+        if (std::abs(lst.x) > 6000) {
+            player_.stickSeekAcc += lst.x / 32767.0f * 30.0f * dt;
+            if (std::abs(player_.stickSeekAcc) > 0.3) {
+                audioSeek(audioPosition() + player_.stickSeekAcc);
+                player_.stickSeekAcc = 0;
+            }
+        }
         return;
     }
 

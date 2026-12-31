@@ -203,7 +203,7 @@ void App::activateSideRow(int idx) {
     const SideRow r = sideRows_[idx];
     if (r.kind == SideRow::AddConn) { openFtpForm(-1); return; }
     if (r.kind == SideRow::SettingsRow) {
-        sheet_.kind = SheetSettings; sheet_.anim.snap(0); sheet_.anim.set(1); sheet_.focusIdx = 0; zone_ = Zone::Sheet;
+        sheet_.kind = SheetSettings; sheet_.anim.snap(0); sheet_.anim.set(1); sheet_.focusIdx = 0; sheet_.settingsTab = 0; sheet_.settingsTabShown = 0; sheet_.tabAnimT = 1.0f; sheet_.tabPillInit = false; zone_ = Zone::Sheet;
         return;
     }
     if (r.kind == SideRow::TrashRow) {
@@ -288,7 +288,7 @@ void App::handleToolbarId(const std::string& id, int paneIdx) {
         return;
     }
     if (id == "settings") {
-        sheet_.kind = SheetSettings; sheet_.anim.snap(0); sheet_.anim.set(1); sheet_.focusIdx = 0; zone_ = Zone::Sheet;
+        sheet_.kind = SheetSettings; sheet_.anim.snap(0); sheet_.anim.set(1); sheet_.focusIdx = 0; sheet_.settingsTab = 0; sheet_.settingsTabShown = 0; sheet_.tabAnimT = 1.0f; sheet_.tabPillInit = false; zone_ = Zone::Sheet;
         return;
     }
     if (id == "jobs") {
@@ -517,7 +517,9 @@ void App::draw() {
 
     rebuildSideRows();
 
-    if (viewer_.open) {
+    if (player_.open) {
+        drawAudioPlayer();
+    } else if (viewer_.open) {
         drawViewer();
     } else if (text_.open) {
         drawTextViewer();
@@ -1104,8 +1106,11 @@ void App::drawPathbar(int i, const RectF& r) {
     (void)isActive;
 }
 
-// Colorful file-type icons (extracted desktop-style set, romfs/assets/fileicons).
-static TexPtr fileIconTex(Renderer& rend, const Entry& e) {
+// File-type icons (extracted desktop-style set, romfs/assets/fileicons).
+// Only folder-like icons are tinted: converted to grayscale and multiplied
+// by the app accent (luminance-preserving, cached per accent). All other
+// icons keep their original colors.
+static TexPtr fileIconTex(Renderer& rend, const Entry& e, const Color& accent) {
     const char* name = "document";
     switch (e.kind) {
         case EntryKind::Folder: name = "folder"; break;
@@ -1115,10 +1120,30 @@ static TexPtr fileIconTex(Renderer& rend, const Entry& e) {
         case EntryKind::Text: name = (extOf(e.name) == "pdf") ? "pdf" : "document"; break;
         case EntryKind::Archive: name = "zip-archive"; break;
         case EntryKind::Code: name = "code-file"; break;
-        case EntryKind::App: name = "applications"; break;
+        case EntryKind::App: name = "executable-app"; break; // generic executable icon (rocket)
         default: name = "document"; break;
     }
-    return rend.loadTex(std::string("romfs:/assets/fileicons/") + name + ".png");
+    TexPtr src = rend.loadTex(std::string("romfs:/assets/fileicons/") + name + ".png");
+    if (!src || src->w <= 0 || src->h <= 0) return src;
+    // The generic app icon keeps its own colors (like embedded .nro icons).
+    if (std::string(name) == "executable-app") return src;
+    // Only folder-like icons get the grayscale -> accent tint.
+    if (std::string(name) != "folder") return src;
+    static std::map<std::string, TexPtr> tintCache;
+    std::string key = std::string(name) + "|" + std::to_string(colorKey(accent));
+    auto it = tintCache.find(key);
+    if (it != tintCache.end()) return it->second;
+    std::vector<uint8_t> px = src->px;
+    for (size_t i = 0; i + 3 < px.size(); i += 4) {
+        if (px[i + 3] == 0) continue;
+        int lum = (299 * px[i] + 587 * px[i + 1] + 114 * px[i + 2]) / 1000;
+        px[i]     = (uint8_t)((accent.r * lum) / 255);
+        px[i + 1] = (uint8_t)((accent.g * lum) / 255);
+        px[i + 2] = (uint8_t)((accent.b * lum) / 255);
+    }
+    TexPtr tinted = rend.makeTexture(src->w, src->h, px.data());
+    tintCache[key] = tinted;
+    return tinted;
 }
 static void drawFileIconFit(Renderer& rend, TexPtr t, float cx, float cy, float maxW, float maxH, float alphaMul = 1.0f) {
     if (!t || t->w <= 0 || t->h <= 0) return;
@@ -1169,15 +1194,22 @@ void App::drawGridItem(int paneIdx, int viewIdx, const RectF& cell, bool isFocus
 
     float thumbH = cell.h - 46;
     RectF thumb{cell.x + sp::s8, cell.y + sp::s4, cell.w - sp::s16, thumbH};
-    TexPtr th = (e->kind == EntryKind::Image && p.loc.src == Src::Local) ? thumbFor(*e, p.loc) : nullptr;
+    TexPtr th = ((e->kind == EntryKind::Image || (e->kind == EntryKind::App && extOf(e->name) == "nro")) && p.loc.src == Src::Local) ? thumbFor(*e, p.loc) : nullptr;
     if (th) {
         // clip with rounded corners via drawImageRR (needs bg behind = selection or bg)
         Color behind = isHoverDrop ? theme_.accentSoft : (selected ? theme_.selectionFill : theme_.bg);
         // NOTE drawImageRR punches corners with behind colour; selectionFill is translucent on white — approximation fine.
-        rend_.drawImageRR(th, thumb.x, thumb.y, thumb.w, thumb.h, rad::medium, behind);
+        if (e->kind == EntryKind::App && extOf(e->name) == "nro") {
+            // Homebrew icons are 1:1: contain-fit centered in the slot
+            // instead of stretching to fill the rectangle.
+            float s = std::min(thumb.w, thumb.h);
+            rend_.drawImageRR(th, thumb.x + (thumb.w - s) * 0.5f, thumb.y + (thumb.h - s) * 0.5f, s, s, rad::medium, behind);
+        } else {
+            rend_.drawImageRR(th, thumb.x, thumb.y, thumb.w, thumb.h, rad::medium, behind);
+        }
     } else {
         rend_.drawRR(thumb.x, thumb.y, thumb.w, thumb.h, rad::medium, theme_.thumbBg.withAlpha((uint8_t)(255 * alpha)));
-        TexPtr fit = fileIconTex(rend_, *e);
+        TexPtr fit = fileIconTex(rend_, *e, theme_.accent);
         float fcx = thumb.x + thumb.w * 0.5f, fcy = thumb.y + thumb.h * 0.5f;
         if (fit) {
             drawFileIconFit(rend_, fit, fcx, fcy, thumb.w * 0.68f, thumb.h * 0.94f, alpha);
@@ -1190,19 +1222,18 @@ void App::drawGridItem(int paneIdx, int viewIdx, const RectF& cell, bool isFocus
     // name (2 lines, middle ellipsis)
     float fs = type::label * textFactor_;
     float nameY = cell.y + thumbH + sp::s12;
-    std::string name = e->name;
+    std::string name = (store_.settings.showNroTitles && !e->displayName.empty()) ? e->displayName : e->name;
     float maxW = cell.w - sp::s8;
-    if (rend_.measure(fw::medium, fs, name) <= maxW) {
-        rend_.drawText(name, cell.x + cell.w * 0.5f, nameY, fw::medium, fs,
-                       beingDragged ? theme_.labelTertiary : theme_.label, 1, maxW);
-    } else {
-        std::string l1 = rend_.ellipsizeMiddle(name, fw::medium, fs, maxW);
-        rend_.drawText(l1, cell.x + cell.w * 0.5f, nameY, fw::medium, fs,
-                       beingDragged ? theme_.labelTertiary : theme_.label, 1);
-        if (!e->dir) {
-            rend_.drawText(formatSize(e->size), cell.x + cell.w * 0.5f, nameY + fs + 2, fw::regular, (type::caption) * textFactor_,
-                           theme_.labelTertiary, 1);
-        }
+    std::string l1 = rend_.measure(fw::medium, fs, name) <= maxW
+                         ? name
+                         : rend_.ellipsizeMiddle(name, fw::medium, fs, maxW);
+    rend_.drawText(l1, cell.x + cell.w * 0.5f, nameY, fw::medium, fs,
+                   beingDragged ? theme_.labelTertiary : theme_.label, 1, maxW);
+    // Size line is consistent for every file (folders have none); it can be
+    // turned off in Settings > Show File Size (Grid).
+    if (store_.settings.showGridSize && !e->dir) {
+        rend_.drawText(formatSize(e->size), cell.x + cell.w * 0.5f, nameY + fs + 2, fw::regular, (type::caption) * textFactor_,
+                       theme_.labelTertiary, 1);
     }
 
     if (selected) {
@@ -1239,11 +1270,11 @@ void App::drawListItem(int paneIdx, int viewIdx, const RectF& row, bool isFocus,
         x += 36;
     }
     // icon / thumb
-    TexPtr th = (e->kind == EntryKind::Image && p.loc.src == Src::Local) ? thumbFor(*e, p.loc) : nullptr;
+    TexPtr th = ((e->kind == EntryKind::Image || (e->kind == EntryKind::App && extOf(e->name) == "nro")) && p.loc.src == Src::Local) ? thumbFor(*e, p.loc) : nullptr;
     if (th) {
         rend_.drawImageRR(th, x, row.y + 8, 40, 40, 8, selected ? theme_.selectionFill : theme_.bg);
     } else {
-        TexPtr fit = fileIconTex(rend_, *e);
+        TexPtr fit = fileIconTex(rend_, *e, theme_.accent);
         if (fit) {
             drawFileIconFit(rend_, fit, x + 20, cy, 42, 42);
         } else {
@@ -1254,7 +1285,7 @@ void App::drawListItem(int paneIdx, int viewIdx, const RectF& row, bool isFocus,
     x += 52;
     float fs = type::body * textFactor_;
     float nameW = std::max(120.0f, row.w * 0.42f);
-    rend_.drawText(e->name, x, cy - fs * 0.5f - 1, fw::medium, fs, theme_.label, 0, nameW);
+    rend_.drawText((store_.settings.showNroTitles && !e->displayName.empty()) ? e->displayName : e->name, x, cy - fs * 0.5f - 1, fw::medium, fs, theme_.label, 0, nameW);
     float cfs = type::caption * textFactor_;
     float kindX = row.x + row.w * 0.58f;
     rend_.drawText(kindLabel(e->kind), kindX, cy - cfs * 0.5f - 1, fw::regular, cfs, theme_.labelSecondary);
@@ -1337,13 +1368,18 @@ void App::drawDragGhost() {
         rend_.drawShadow(x, y, w, h, rad::large, theme_.shadowCol.withAlpha((uint8_t)(120 * alpha)), 18);
         // rotated card: use CopyEx on a pre-rendered approach is complex; approximate with slight offsets only.
         rend_.drawRR(x, y, w, h, rad::large, theme_.panel.withAlpha((uint8_t)(248 * alpha)));
-        TexPtr th = (front.kind == EntryKind::Image && drag_.items.back().src.src == Src::Local) ? thumbFor(front, drag_.items.back().src) : nullptr;
+        TexPtr th = ((front.kind == EntryKind::Image || (front.kind == EntryKind::App && extOf(front.name) == "nro")) && drag_.items.back().src.src == Src::Local) ? thumbFor(front, drag_.items.back().src) : nullptr;
         const Entry& en = drag_.items[std::max(0, std::min(idx, n - 1))].entry;
-        th = (en.kind == EntryKind::Image && drag_.items[std::max(0, std::min(idx, n - 1))].src.src == Src::Local) ? thumbFor(en, drag_.items[std::max(0, std::min(idx, n - 1))].src) : nullptr;
+        th = ((en.kind == EntryKind::Image || (en.kind == EntryKind::App && extOf(en.name) == "nro")) && drag_.items[std::max(0, std::min(idx, n - 1))].src.src == Src::Local) ? thumbFor(en, drag_.items[std::max(0, std::min(idx, n - 1))].src) : nullptr;
         if (th) {
-            rend_.drawImageRR(th, x + 10, y + 8, w - 20, h - 40, rad::medium, theme_.panel);
+            if (en.kind == EntryKind::App && extOf(en.name) == "nro") {
+                float s = std::min(w - 20, h - 40);
+                rend_.drawImageRR(th, x + 10 + (w - 20 - s) * 0.5f, y + 8 + (h - 40 - s) * 0.5f, s, s, rad::medium, theme_.panel);
+            } else {
+                rend_.drawImageRR(th, x + 10, y + 8, w - 20, h - 40, rad::medium, theme_.panel);
+            }
         } else {
-            TexPtr fit = fileIconTex(rend_, en);
+            TexPtr fit = fileIconTex(rend_, en, theme_.accent);
             if (fit) {
                 drawFileIconFit(rend_, fit, x + w * 0.5f, y + (h - 24) * 0.5f, 72, 58, alpha);
             } else {
@@ -1352,7 +1388,7 @@ void App::drawDragGhost() {
             }
         }
         float fs = type::caption * textFactor_;
-        rend_.drawText(en.name, x + w * 0.5f, y + h - 24, fw::semibold, fs, theme_.label.withAlpha((uint8_t)(255 * alpha)), 1, w - 16);
+        rend_.drawText((store_.settings.showNroTitles && !en.displayName.empty()) ? en.displayName : en.name, x + w * 0.5f, y + h - 24, fw::semibold, fs, theme_.label.withAlpha((uint8_t)(255 * alpha)), 1, w - 16);
         (void)ang;
     };
     if (n > 1) drawCard(0, -16, -12, -0.06f, 0.85f);

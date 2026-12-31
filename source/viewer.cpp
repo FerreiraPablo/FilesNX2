@@ -292,15 +292,29 @@ void App::drawViewer() {
         };
         float imgAlpha = std::min(1.0f, a + 0.15f);
         if (a >= 0.98f) {
-            int pw = std::max(1, (int)lround(fit.w * 1.5f));
-            int ph = std::max(1, (int)lround(fit.h * 1.5f));
-            char keybuf[128];
-            snprintf(keybuf, sizeof(keybuf), "%d|%d|%d|%d|%d", viewer_.pixVersion, viewer_.iw, viewer_.ih, pw, ph);
-            if (!viewer_.scaledCache || viewer_.scaledKey != keybuf) {
-                viewer_.scaledCache = rend_.scaledCopy(viewer_.tex, pw, ph);
-                viewer_.scaledKey = keybuf;
+            // While zoom is moving, the exact-size cache key changes every
+            // frame and scaledCopy would resample the whole source image
+            // per frame (the lag). Draw direct from the source texture
+            // instead (cost bounded by screen pixels); rebuild/use the
+            // prescaled cache once zoom settles. Pan-only movement keeps
+            // hitting the cache (fit size unchanged).
+            bool zoomMoving = std::abs(viewer_.zoom - viewer_.zoomT) > 0.002f;
+            if (zoomMoving) {
+                rend_.drawTexClip(viewer_.tex, 0, 0, viewer_.iw, viewer_.ih, fit.x, fit.y, fit.w, fit.h, imgAlpha);
+            } else {
+                // Cap the prescaled cache at native resolution: at high zoom
+                // fit.w*1.5 far exceeds the source, and resampling into a
+                // gigantic texture froze the app after zooming.
+                int pw = std::min(viewer_.iw, std::max(1, (int)lround(fit.w * 1.5f)));
+                int ph = std::min(viewer_.ih, std::max(1, (int)lround(fit.h * 1.5f)));
+                char keybuf[128];
+                snprintf(keybuf, sizeof(keybuf), "%d|%d|%d|%d|%d", viewer_.pixVersion, viewer_.iw, viewer_.ih, pw, ph);
+                if (!viewer_.scaledCache || viewer_.scaledKey != keybuf) {
+                    viewer_.scaledCache = rend_.scaledCopy(viewer_.tex, pw, ph);
+                    viewer_.scaledKey = keybuf;
+                }
+                rend_.drawTex(viewer_.scaledCache, fit.x, fit.y, fit.w, fit.h, Color(255,255,255), imgAlpha);
             }
-            rend_.drawTex(viewer_.scaledCache, fit.x, fit.y, fit.w, fit.h, Color(255,255,255), imgAlpha);
         } else {
             rend_.drawTexClip(viewer_.tex, 0, 0, viewer_.iw, viewer_.ih, disp.x, disp.y, disp.w, disp.h, imgAlpha);
         }
@@ -321,12 +335,12 @@ void App::drawViewer() {
                 rend_.drawRect(cx0, cy0 + chh * i / 3.0f, cw, 1, grid);
             }
             rend_.drawRROutline(cx0, cy0, cw, chh, 2, theme_.accent, 2.5f);
-            // corner handles
-            float hl = 26;
+            // corner handles: touch-friendly dots (white ring + accent core)
             Color hc = theme_.accent;
             auto corner = [&](float px2, float py2, float sx, float sy) {
-                rend_.drawRect(px2, py2 - 3, hl * sx, 6, hc);
-                rend_.drawRect(px2 - 3, py2, 6, hl * sy, hc);
+                (void)sx; (void)sy;
+                rend_.drawCircleFill(px2, py2, 16, Color(255,255,255,220));
+                rend_.drawCircleFill(px2, py2, 12.5f, hc);
             };
             corner(cx0, cy0, 1, 1);
             corner(cx0 + cw, cy0, -1, 1);
@@ -339,12 +353,15 @@ void App::drawViewer() {
     rend_.drawRect(0, 0, W, 60, Color(10, 10, 12, (uint8_t)(200 * a)));
     rend_.drawRect(0, 59, W, 1, Color(255, 255, 255, 30));
     float tfs = type::label * textFactor_;
-    rend_.drawText(viewer_.entry.name, W * 0.5f, 30 - tfs * 0.5f - 1, fw::semibold, tfs, Color(255,255,255,230), 1, W * 0.34f);
+    float dfs = type::caption * textFactor_;
+    // Center the title+resolution block symmetrically in the 60px bar.
+    float blockH = tfs + 4 + dfs;
+    float titleY = (60.0f - blockH) * 0.5f;
+    rend_.drawText(viewer_.entry.name, W * 0.5f, titleY, fw::semibold, tfs, Color(255,255,255,230), 1, W * 0.34f);
     if (viewer_.iw > 0) {
         char dim[48];
         snprintf(dim, sizeof(dim), "%d × %d", viewer_.iw, viewer_.ih);
-        float dfs = type::caption * textFactor_;
-        rend_.drawText(dim, W * 0.5f, 30 + tfs * 0.5f + 4, fw::regular, dfs, Color(255,255,255,150), 1);
+        rend_.drawText(dim, W * 0.5f, titleY + tfs + 4, fw::regular, dfs, Color(255,255,255,150), 1);
     }
 
     for (auto& b : viewerButtons(W)) {
@@ -458,8 +475,17 @@ void App::viewerPointer(int kind, float x, float y) {
         double now = timeSec_;
         downX = lastX = x; downY = lastY = y;
         if (now - lastDownT < 0.35) {
+            float zOld = viewer_.zoomT;
             viewer_.zoomT = viewer_.zoom > 1.15f ? 1.0f : 2.4f;
-            if (viewer_.zoomT == 1.0f) { viewer_.panXT = viewer_.panYT = 0; }
+            if (viewer_.zoomT == 1.0f) {
+                viewer_.panXT = viewer_.panYT = 0;
+            } else if (zOld > 0) {
+                // Zoom toward the tap point (keep it anchored).
+                float cx = W * 0.5f, cy = (60.0f + (H - 44.0f)) * 0.5f;
+                float r = viewer_.zoomT / zOld;
+                viewer_.panXT = x - cx - (x - cx - viewer_.panXT) * r;
+                viewer_.panYT = y - cy - (y - cy - viewer_.panYT) * r;
+            }
         }
         lastDownT = now;
         cropDragMode = 0;
@@ -527,8 +553,14 @@ void App::viewerPointer(int kind, float x, float y) {
                 (void)ny0;
             }
         } else {
-            viewer_.panXT = softClamp(viewer_.panXT + dx, 420.0f);
-            viewer_.panYT = softClamp(viewer_.panYT + dy, 320.0f);
+            // Pan range follows the zoomed image size (was a fixed
+            // +/-420/320px wall that made zoomed panning feel stuck).
+            float availW = W - 32, availH = (H - 44.0f) - 60.0f - 16.0f;
+            float base = std::min(availW / std::max(1, viewer_.iw), availH / std::max(1, viewer_.ih));
+            float limX = std::max(0.0f, (viewer_.iw * base * viewer_.zoomT - availW) * 0.5f) + 24;
+            float limY = std::max(0.0f, (viewer_.ih * base * viewer_.zoomT - availH) * 0.5f) + 24;
+            viewer_.panXT = softClamp(viewer_.panXT + dx, limX);
+            viewer_.panYT = softClamp(viewer_.panYT + dy, limY);
         }
         (void)downX; (void)downY;
         return;

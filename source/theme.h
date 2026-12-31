@@ -23,7 +23,9 @@ inline uint32_t colorKey(const Color& c) {
     return ((uint32_t)c.r << 24) | ((uint32_t)c.g << 16) | ((uint32_t)c.b << 8) | c.a;
 }
 
-// Accents: 0 blue, 1 purple, 2 pink, 3 orange, 4 teal
+// Accents: 0 blue, 1 purple, 2 pink, 3 orange, 4 teal, 5 green, 6 yellow,
+// 7 indigo, 8 mint, 9 brown. Order is persisted in settings — append only.
+inline constexpr int kAccentCount = 10;
 inline Color accentColor(int idx, bool dark) {
     struct P { Color light, dark; };
     static const P kAccents[] = {
@@ -32,8 +34,13 @@ inline Color accentColor(int idx, bool dark) {
         { Color(0xFF,0x2D,0x55), Color(0xFF,0x37,0x5F) },
         { Color(0xFF,0x95,0x00), Color(0xFF,0x9F,0x0A) },
         { Color(0x00,0xA6,0xC8), Color(0x64,0xD2,0xFF) },
+        { Color(0x1F,0xA8,0x4A), Color(0x30,0xD1,0x58) },
+        { Color(0xD9,0x8E,0x00), Color(0xFF,0xD6,0x0A) },
+        { Color(0x58,0x56,0xD6), Color(0x5E,0x5C,0xE6) },
+        { Color(0x00,0xB8,0xA9), Color(0x63,0xE6,0xE2) },
+        { Color(0x9A,0x7B,0x4F), Color(0xB0,0x8D,0x67) },
     };
-    if (idx < 0 || idx > 4) idx = 0;
+    if (idx < 0 || idx >= kAccentCount) idx = 0;
     return dark ? kAccents[idx].dark : kAccents[idx].light;
 }
 
