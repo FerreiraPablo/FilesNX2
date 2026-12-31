@@ -262,14 +262,30 @@ void App::drawSettingsSheet(bool clicked, float clickX, float clickY, float slid
         }
         if (actionRow(tr("Add Connection"), base, false)) return;
     } else {
+        // Update center: the whole flow lives on this row (no toasts).
         std::string verSub = trf("Current version %s", platform::currentAppVersion().c_str());
-        if (lastUpdate_.available) {
-            // Persistent affordance: stays here until installed/dismissed by updating.
-            std::string lbl = trf("Update available: %s", lastUpdate_.version.c_str());
-            if (actionRow(lbl.c_str(), 5, false, verSub.c_str())) return;
-        } else {
-            if (actionRow(tr("Check for Updates"), 5, false, verSub.c_str())) return;
+        std::string lbl, sub;
+        switch (updateUiState_) {
+            case UpdateUiState::Checking:
+                lbl = tr("Checking for updates…"); sub = verSub; break;
+            case UpdateUiState::Available:
+                lbl = trf("Update available: %s", lastUpdate_.version.c_str()); sub = verSub; break;
+            case UpdateUiState::Downloading:
+                lbl = trf("Downloading update %s", lastUpdate_.version.c_str());
+                sub = trf("%d%%", updatePct_);
+                break;
+            case UpdateUiState::Downloaded:
+                lbl = trf("Update ready: %s", lastUpdate_.version.c_str());
+                sub = tr("Tap to restart and install");
+                break;
+            case UpdateUiState::Failed:
+                lbl = tr("Check for Updates"); sub = tr("Couldn't check for updates"); break;
+            default:
+                lbl = tr("Check for Updates");
+                sub = updateUpToDate_ ? string(tr("You're up to date")) : verSub;
+                break;
         }
+        if (actionRow(lbl.c_str(), 5, false, sub.c_str())) return;
         if (actionRow(tr("Quit Files"), 6, true, tr("Return to homebrew menu"))) return;
     }
 

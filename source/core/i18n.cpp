@@ -365,6 +365,8 @@ static const TrRow kTable[] = {
     {"Update file is invalid", "El archivo de actualización no es válido", "Le fichier de mise à jour est invalide", "O arquivo de atualização é inválido"},
     {"Couldn't locate the app file to update", "No se pudo localizar el archivo de la app para actualizar", "Impossible de localiser le fichier de l'app à mettre à jour", "Não foi possível localizar o arquivo do app para atualizar"},
     {"Couldn't install the update", "No se pudo instalar la actualización", "Impossible d'installer la mise à jour", "Não foi possível instalar a atualização"},
+    {"Update ready: %s", "Actualización lista: %s", "Mise à jour prête : %s", "Atualização pronta: %s"},
+    {"Tap to restart and install", "Toca para reiniciar e instalar", "Appuie pour redémarrer et installer", "Toque para reiniciar e instalar"},
     {"Can't copy a folder into itself.", "No se puede copiar una carpeta dentro de sí misma.", "Impossible de copier un dossier dans lui-même.", "Não é possível copiar uma pasta para dentro dela mesma."},
     {"Cannot delete this item.", "No se puede eliminar este elemento.", "Impossible de supprimer cet élément.", "Não é possível excluir este item."},
 };

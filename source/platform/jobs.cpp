@@ -205,11 +205,15 @@ void JobRunner::runJob(Job& job) {
         string path = job.cacheDir + "update.nro";
         unlink(path.c_str());
         job.status = tr("Downloading…");
+        int lastPct = -1;
         bool ok = httpsDownloadFile(job.updateUrl, path,
             [&](long long done, long long total) {
                 long long tot = total > 0 ? total : job.updateSize;
+                int pctInt = tot > 0 ? (int)(100.0 * (double)done / (double)tot) : 0;
+                if (pctInt == lastPct) return; // throttle UI updates to whole percents
+                lastPct = pctInt;
                 job.pct = tot > 0 ? (float)done / (float)tot : -1.0f;
-                job.status = trf("Downloading update… %d%%", tot > 0 ? (int)(100.0 * (double)done / (double)tot) : 0);
+                job.status = trf("Downloading update… %d%%", pctInt);
             },
             &job.cancel, err);
         if (ok && job.updateSize > 0 && fileSizeOf(path) != job.updateSize) {

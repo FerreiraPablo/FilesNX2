@@ -86,13 +86,6 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
                 }
                 toast(any ? fx::tr("Restored") : fx::tr("Undo is no longer available"));
                 refreshPane(activePane_);
-            } else if (tr.second == 9202) {
-                openConfirm(fx::tr("Update Available"),
-                            fx::trf("Version %s is available. Download now?", lastUpdate_.version.c_str()),
-                            fx::tr("Download"), false, 9203, Loc{}, {}, activePane_);
-            } else if (tr.second == 9204) {
-                openConfirm(fx::tr("Update Ready"), fx::tr("Restart Files to install the downloaded update?"),
-                            fx::tr("Restart"), false, 9205, Loc{}, {}, activePane_);
             }
             return;
         }

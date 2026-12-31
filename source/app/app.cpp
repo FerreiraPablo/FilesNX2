@@ -218,6 +218,7 @@ void App::frame(float dt) {
     updaterPollMainThread();
     if (!updaterAutoStarted_ && timeSec_ > 3.0) {
         updaterAutoStarted_ = true;
+        updateUiState_ = UpdateUiState::Checking;
         updaterStartCheck();
     }
     {
@@ -226,14 +227,28 @@ void App::frame(float dt) {
             updaterCheckedOnce_ = true;
             if (ui.available) {
                 lastUpdate_ = ui;
-                toast(trf("Update available: %s", ui.version.c_str()), tr("Download"), 9202);
-                if (!toasts_.empty()) toasts_.back().until += 6.0; // give time to notice + tap
-            } else if (!ui.failed && updaterManual_) {
-                toast(tr("You're up to date"));
-            } else if (ui.failed && updaterManual_) {
-                toast(tr("Couldn't check for updates"));
+                updateUiState_ = UpdateUiState::Available;
+                updateUpToDate_ = false;
+            } else if (!ui.failed) {
+                updateUpToDate_ = true;
+                if (updateUiState_ == UpdateUiState::Checking) updateUiState_ = UpdateUiState::Idle;
+            } else {
+                if (updateUiState_ == UpdateUiState::Checking) updateUiState_ = UpdateUiState::Failed;
             }
-            updaterManual_ = false;
+        }
+    }
+    if (updateJobId_ >= 0) {
+        for (auto& j : jobs_.snapshot()) {
+            if (j->id != updateJobId_) continue;
+            if (!j->done) {
+                updatePct_ = (int)(j->pct * 100.0f);
+            } else {
+                updateJobId_ = -1;
+                if (!j->failed) updateUiState_ = UpdateUiState::Downloaded;
+                else if (j->cancel) updateUiState_ = UpdateUiState::Available;
+                else updateUiState_ = UpdateUiState::Failed;
+            }
+            break;
         }
     }
 

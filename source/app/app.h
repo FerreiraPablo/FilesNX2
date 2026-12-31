@@ -310,10 +310,14 @@ private:
     std::shared_ptr<PendingList> ftpTestPend_;
     // updater (platform/updater.cpp): silent startup check + manual checks
     bool updaterAutoStarted_ = false;
-    bool updaterManual_ = false;
     bool updaterCheckedOnce_ = false; // a check result was consumed this session
-    bool updateReady_ = false; // update .nro downloaded, awaiting install confirm
     platform::UpdateInfo lastUpdate_;
+    // Update flow state, driven entirely from Settings > App (no toasts):
+    enum class UpdateUiState { Idle, Checking, Available, Downloading, Downloaded, Failed };
+    UpdateUiState updateUiState_ = UpdateUiState::Idle;
+    bool updateUpToDate_ = false; // last completed check said current version
+    int updateJobId_ = -1;
+    int updatePct_ = 0;
     float lastDt_ = 0.016f;
 
     // thumbnails (decoded on worker threads, never on the UI thread)

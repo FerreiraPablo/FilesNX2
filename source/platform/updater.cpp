@@ -188,6 +188,11 @@ bool tlsConnect(const std::string& host, int port, const bool* cancel, HttpsConn
     prog.cancelFlag = const_cast<bool*>(cancel);
     if (!tcpConnectNb(ip, port, 15000, cancel ? &prog : nullptr, conn.fd, err)) return false;
     bootLog("update: tcp connected");
+    // The default socket buffers (few KB) throttle bulk transfers to
+    // window/RTT — raise them so downloads can actually fill the pipe.
+    int bufSize = 256 * 1024;
+    setsockopt(conn.fd, SOL_SOCKET, SO_RCVBUF, &bufSize, sizeof(bufSize));
+    setsockopt(conn.fd, SOL_SOCKET, SO_SNDBUF, &bufSize, sizeof(bufSize));
     conn.bio.fd = conn.fd;
     conn.bio.cancel = cancel;
 
@@ -262,7 +267,7 @@ struct SslReader {
     bool eof = false;
     std::chrono::steady_clock::time_point lastData = std::chrono::steady_clock::now();
 
-    explicit SslReader(HttpsConn& c) : conn(c), buf(16384) {}
+    explicit SslReader(HttpsConn& c) : conn(c), buf(65536) {}
 
     int fill() { // 1 data, 0 EOF, -1 fail/cancel/timeout
         if (pos < len) return 1;
@@ -587,6 +592,8 @@ bool updaterTakeResult(UpdateInfo& out) {
 bool httpsDownloadFile(const std::string& url, const std::string& localPath,
                        const std::function<void(long long, long long)>& progress,
                        const bool* cancelFlag, string& err) {
+    auto t0 = std::chrono::steady_clock::now();
+    bootLog(("update: download begin " + url).c_str());
     FILE* f = fopen(localPath.c_str(), "wb");
     if (!f) { err = tr("Cannot create local file."); return false; }
     bool sinkOk = true;
@@ -600,7 +607,15 @@ bool httpsDownloadFile(const std::string& url, const std::string& localPath,
     if (!ok) {
         unlink(localPath.c_str());
         if (!sinkOk && err.empty()) err = tr("Download failed.");
+        bootLog(("update: download failed: " + err).c_str());
         return false;
+    }
+    {
+        long long ms = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - t0).count();
+        char buf[128];
+        snprintf(buf, sizeof(buf), "update: download done %lld bytes in %lldms", fileSizeOf(localPath), ms);
+        bootLog(buf);
     }
     return true;
 }

@@ -117,8 +117,6 @@ void App::sheetActivateFocused() {
                 else if (act == 9002) confirmedEmptyTrash();
                 else if (act == 9003) confirmedDeleteConnection();
                 else if (act == 9103) closeJsonEditor(true);
-                else if (act == 9203) startUpdateDownload();
-                else if (act == 9205) installDownloadedUpdate();
                 else if (act == 9200) {
                     persistPanes(); store_.save();
 #ifdef __SWITCH__
@@ -183,7 +181,10 @@ void App::sheetActivateFocused() {
             auto& s = store_.settings;
             if (fi < 5) {
                 sheet_.settingsTab = fi;
-                if (fi == 4 && !updaterCheckedOnce_) platform::updaterStartCheck(); // silent re-check on first App-tab visit
+                if (fi == 4 && !updaterCheckedOnce_ && updateUiState_ == UpdateUiState::Idle) {
+                    updateUiState_ = UpdateUiState::Checking;
+                    platform::updaterStartCheck(); // silent re-check on first App-tab visit
+                }
                 break;
             }
             int ci = fi - 5;
@@ -247,14 +248,25 @@ void App::sheetActivateFocused() {
                 }
             } else if (sheet_.settingsTab == 4) {
                 if (ci == 0) {
-                    if (lastUpdate_.available) {
-                        openConfirm(tr("Update Available"),
-                                    trf("Version %s is available. Download now?", lastUpdate_.version.c_str()),
-                                    tr("Download"), false, 9203, Loc{}, {}, activePane_);
-                    } else {
-                        updaterManual_ = true;
-                        platform::updaterStartCheck();
-                        toast(tr("Checking for updates…"));
+                    switch (updateUiState_) {
+                        case UpdateUiState::Idle:
+                        case UpdateUiState::Failed:
+                            updateUiState_ = UpdateUiState::Checking;
+                            updateUpToDate_ = false;
+                            platform::updaterStartCheck();
+                            break;
+                        case UpdateUiState::Checking:
+                            break;
+                        case UpdateUiState::Available:
+                            startUpdateDownload();
+                            break;
+                        case UpdateUiState::Downloading:
+                            for (auto& j : jobs_.snapshot())
+                                if (j->id == updateJobId_) j->cancel = true;
+                            break;
+                        case UpdateUiState::Downloaded:
+                            installDownloadedUpdate();
+                            break;
                     }
                 } else if (ci == 1) {
                     requestQuit();

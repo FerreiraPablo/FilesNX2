@@ -1,4 +1,5 @@
 #include "app.h"
+#include "formats.h"
 #include "i18n.h"
 #include <cstdio>
 #include <cstring>
@@ -56,7 +57,7 @@ bool hasNroMagic(const std::string& path) {
 } // namespace
 
 void App::startUpdateDownload() {
-    if (lastUpdate_.url.empty()) return;
+    if (lastUpdate_.url.empty()) { updateUiState_ = UpdateUiState::Failed; return; }
     auto job = std::make_shared<Job>();
     job->kind = Job::Update;
     job->updateUrl = lastUpdate_.url;
@@ -64,26 +65,30 @@ void App::startUpdateDownload() {
     job->updateSize = lastUpdate_.size;
     job->cacheDir = store_.cacheDir();
     job->title = trf("Downloading update %s", lastUpdate_.version.c_str());
-    jobs_.enqueue(job);
-    toast(job->title + "…");
+    updateJobId_ = jobs_.enqueue(job);
+    updateUiState_ = UpdateUiState::Downloading;
+    updatePct_ = 0;
 }
 
 void App::installDownloadedUpdate() {
     std::string src = store_.cacheDir() + "update.nro";
     if (!hasNroMagic(src) || fileSizeOf(src) < 1024 * 1024) {
-        toast(tr("Update file is invalid"));
+        bootLog("update: install aborted, downloaded file invalid");
+        updateUiState_ = UpdateUiState::Failed;
         return;
     }
     std::string dst = ownNroPathForUpdate();
     if (dst.empty()) {
-        toast(tr("Couldn't locate the app file to update"));
+        bootLog("update: install aborted, own nro path not found");
+        updateUiState_ = UpdateUiState::Failed;
         return;
     }
     std::string tmp = dst + ".new";
     std::string bak = dst + ".bak";
     unlink(tmp.c_str());
     if (!copyFileLocal(src, tmp)) {
-        toast(tr("Couldn't install the update"));
+        bootLog("update: install aborted, copy failed");
+        updateUiState_ = UpdateUiState::Failed;
         return;
     }
     unlink(bak.c_str());
@@ -92,12 +97,19 @@ void App::installDownloadedUpdate() {
     if (rename(tmp.c_str(), dst.c_str()) != 0) {
         if (hadDst) rename(bak.c_str(), dst.c_str());
         unlink(tmp.c_str());
-        toast(tr("Couldn't install the update"));
+        bootLog("update: install aborted, replace failed");
+        updateUiState_ = UpdateUiState::Failed;
         return;
     }
     if (hadDst) unlink(bak.c_str());
-    bootLog("update: installed, restarting");
-    launchNroEntry(dst); // arms hbloader next-load with the new file and quits
+    bootLog(("update: installed to " + dst + ", restarting").c_str());
+    std::string err;
+    if (!nroLaunch(dst, err)) {
+        bootLog(("update: relaunch failed: " + err).c_str());
+        updateUiState_ = UpdateUiState::Failed;
+        return;
+    }
+    quit_ = true; // hbloader loads the new file next (same path as .nro launch)
 }
 
 } // namespace fx
