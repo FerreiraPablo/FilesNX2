@@ -341,7 +341,10 @@ ICONS = {
     "rotl": ("rotate-ccw", False), "rotr": ("rotate-cw", False),
     "crop": ("crop", False), "pin": ("map-pin", False),
     "home": ("house", False), "info": ("info", False),
-    "play": ("play", True), "split1": ("square", False),
+    "play": ("play", True), "pause": ("pause", True),
+    "skipback": ("skip-back", True), "skipfwd": ("skip-forward", True),
+    "repeat": ("repeat", False), "shuffle": ("shuffle", False),
+    "split1": ("square", False),
     "split3": ("columns-3", False),
 }
 

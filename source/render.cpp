@@ -858,6 +858,11 @@ void Renderer::drawTexClip(TexPtr t, int sx, int sy, int sw, int sh, float x, fl
 TexPtr Renderer::scaledCopy(TexPtr src, int dstW, int dstH) {
     if (!src || dstW <= 0 || dstH <= 0) return nullptr;
     if (src->w == dstW && src->h == dstH) return src;
+    // Safety cap: never allocate a texture vastly larger than the source
+    // (callers drawing it scaled will just bilinear-upscale the original).
+    int64_t dstPx = (int64_t)dstW * dstH;
+    int64_t srcPx = (int64_t)src->w * src->h;
+    if (dstPx > std::max<int64_t>(srcPx, 16 * 1024 * 1024)) return src;
     auto out = std::make_shared<Texture>();
     out->w = dstW; out->h = dstH;
     out->px.assign((size_t)dstW * dstH * 4, 0);
@@ -940,7 +945,11 @@ void Renderer::drawImageRR(TexPtr t, float x, float y, float w, float h, float r
     int64_t stepX = (int64_t)(srcW * 65536.0) / dw;
     int64_t stepY = (int64_t)(srcH * 65536.0) / dh;
     int64_t srcY = (int64_t)(srcY0 * 65536.0);
-    for (int yy = std::max(dy0, clipY0_); yy < std::min(dy1, clipY1_); yy++) {
+    // Skip source rows above the clip rect, or the visible part restarts at
+    // the image top pinned to the clip edge (parallax while scrolling).
+    int yy0 = std::max(dy0, clipY0_);
+    srcY += (int64_t)(yy0 - dy0) * stepY;
+    for (int yy = yy0; yy < std::min(dy1, clipY1_); yy++) {
         float l, rgt;
         if (!spanRR(yy, dx0, dy0, dx1, dy1, r, l, rgt)) { srcY += stepY; continue; }
         int sx0 = std::max(clipX0_, (int)ceilf(l));
@@ -1010,6 +1019,11 @@ static const char* iconAssetName(Icon i) {
         case Icon::Home: return "home";
         case Icon::Info: return "info";
         case Icon::Play: return "play";
+        case Icon::Pause: return "pause";
+        case Icon::SkipBack: return "skipback";
+        case Icon::SkipForward: return "skipfwd";
+        case Icon::Repeat: return "repeat";
+        case Icon::Shuffle: return "shuffle";
         case Icon::Split1: return "split1";
         case Icon::Split3: return "split3";
     }

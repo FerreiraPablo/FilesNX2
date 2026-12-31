@@ -148,6 +148,37 @@ struct ViewerState {
     std::string saveErr;
 };
 
+struct AudioState {
+    bool open = false, closing = false;
+    Loc loc;
+    std::vector<Entry> playlist;
+    int index = -1;
+    std::string localPath;
+    bool isTemp = false;
+    std::string title, artist, album, year;
+    TexPtr cover;
+    bool hasCover = false;
+    Color gradTop{24, 24, 28}, gradBot{12, 12, 14};
+    Color playAccent{0x0A, 0x84, 0xFF}; // vibrant accent sampled from cover art
+    TexPtr gradTex; Color gradTexTop{0,0,0}, gradTexBot{0,0,0}; bool gradTexInit = false;
+    bool playing = false;
+    float duration = 0;
+    bool shuffle = false;
+    int repeat = 0; // 0 off, 1 all, 2 one
+    Spring anim = springSmooth(0);
+    float trackFade = 1.0f;
+    bool seekDragging = false;
+    float seekFrac = 0;
+    float wavePhase = 0, waveAlpha = 0; // decorative seek-bar wave (playing only)
+    float stickSeekAcc = 0;
+    float volume = 1.0f;
+    RectF coverRect;         // album art rect (volume dial tap target)
+    bool volOverlay = false; // volume dial shown over the cover
+    bool volDragging = false;
+    int lastVolStep = -1;    // haptic tick tracking (10% steps)
+    RectF seekRect, playRect, prevRect, nextRect, shuffleRect, repeatRect, closeRect;
+};
+
 enum SheetKind { SheetNone, SheetConfirm, SheetMenu, SheetFtpForm, SheetSettings, SheetProperties, SheetJobs };
 
 struct MenuItem {
@@ -262,6 +293,12 @@ struct SheetState {
     Spring anim = springSmooth(0);
     bool closing = false;
     int focusIdx = 0;
+    int settingsTab = 0; // SheetSettings category (0 Appearance, 1 Browsing, 2 Security, 3 App)
+    Spring tabPill;            // sliding selection pill in the settings sidebar (x = row Y)
+    bool tabPillInit = false;
+    int settingsTabShown = 0;  // last tab whose content was drawn (transition trigger)
+    float tabAnimT = 1.0f;     // tab content transition progress 0..1
+    int tabAnimDir = 1;
 };
 
 class App {
@@ -336,6 +373,7 @@ private:
     } ptr_;
     std::map<int, std::pair<float,float>> fingers_;
     float pinchD0_ = 0, pinchZoom0_ = 1;
+    float pinchMidX0_ = 0, pinchMidY0_ = 0; // last pinch midpoint (focal tracking)
     float mouseX_ = 0, mouseY_ = 0;
     bool mouseInside_ = false;
 
@@ -353,6 +391,7 @@ private:
 
     // viewer
     ViewerState viewer_;
+    AudioState player_;
     TextState text_;
     JsonState json_;
 
@@ -475,6 +514,12 @@ private:
     bool showSwkbd(const std::string& initial, std::string& out, const std::string& header = "",
                    bool numeric = false, bool password = false, int maxLen = 128, int minLen = 0);
     void openEntry(int paneIdx, int viewIdx);
+    bool tryOpenWithFormats(int paneIdx, int viewIdx, const Entry& e); // formats.cpp registry
+    void openAppEntry(int paneIdx, int viewIdx);
+    void openArchiveEntry(int paneIdx, int viewIdx);
+    void openTextEntry(int paneIdx, int viewIdx);
+    void openAudioPlayer(int paneIdx, int viewIdx);
+    void launchNroEntry(const string& path);
     void openContextMenu(int paneIdx, int viewIdx, float x, float y);
     void doMenuAction(int action, int paneIdx, int viewIdx);
     void enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entry>& items, bool moveMode);
@@ -567,6 +612,17 @@ private:
     void finishCloseViewer();
     void drawViewer();
     void viewerPointer(int kind, float x, float y);
+
+    // audio player (source/player.cpp; engine/decoders in source/audio.cpp)
+    bool loadAudioTrack(int idx, bool autoplay);
+    void audioNextTrack(bool autoAdvance);
+    void audioPrevTrack();
+    void toggleAudioPlay();
+    void closeAudioPlayer();
+    void finishCloseAudioPlayer();
+    void updateAudioPlayer(float dt);
+    void drawAudioPlayer();
+    void playerPointer(int kind, float x, float y);
 
     // drawing
     void draw();

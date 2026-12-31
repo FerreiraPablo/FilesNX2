@@ -27,7 +27,8 @@ enum class Icon {
     Clock, Star, StarOutline, Globe, Trash, Search, Grid, List, Split,
     Plus, X, Check, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
     Gear, Back, Forward, Up, Download, Upload, Lock, Eye,
-    RotateLeft, RotateRight, Crop, Pin, Home, FolderPlus, Info, Play, Sidebar, Split1, Split3
+    RotateLeft, RotateRight, Crop, Pin, Home, FolderPlus, Info, Play, Sidebar, Split1, Split3,
+    Pause, SkipBack, SkipForward, Repeat, Shuffle
 };
 
 struct TextEntry {

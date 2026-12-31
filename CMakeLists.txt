@@ -27,6 +27,7 @@ target_compile_definitions(FileExplorerPremium PRIVATE FEP_S2)
 target_link_libraries(FileExplorerPremium PRIVATE
     SDL2 SDL2main SDL2_ttf SDL2_image
     freetype harfbuzz bz2 png jpeg webp minizip z
+    mpg123 vorbisfile vorbis ogg FLAC
     EGL glapi drm_nouveau
     m
 )

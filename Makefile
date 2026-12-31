@@ -24,7 +24,7 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lSDL2 -lSDL2main -lSDL2_ttf -lSDL2_image -lcurl -lfreetype -lharfbuzz -lbz2 -lpng -ljpeg -lwebp -lminizip -lz -lEGL -lglapi -ldrm_nouveau -lm -lnx
+LIBS	:= -lSDL2 -lSDL2main -lSDL2_ttf -lSDL2_image -lcurl -lfreetype -lharfbuzz -lbz2 -lpng -ljpeg -lwebp -lminizip -lz -lmpg123 -lvorbisfile -lvorbis -logg -lFLAC -lEGL -lglapi -ldrm_nouveau -lm -lnx
 
 LIBDIRS	:= $(DEVKITPRO)/portlibs/switch $(LIBNX)
 

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "audio.h"
 #include <SDL_image.h>
 #include "stb_image.h" // declarations only (implementation lives in viewer.cpp)
 #include <algorithm>
@@ -89,6 +90,7 @@ void App::shutdown() {
     thumbStop_ = true;
     if (thumbThread_.joinable()) thumbThread_.join();
     ensureNetworkExit();
+    audioShutdown();
     jobs_.shutdown();
     viewer_.openAnim.set(0);
     viewer_.tex.reset();
@@ -163,10 +165,22 @@ void App::frame(float dt) {
         if (json_.closing && (json_.anim.x < 0.02f || json_.anim.settled())) finishCloseJson();
     }
 
+    if (player_.open) updateAudioPlayer(dt);
+
     // viewer springs
     if (viewer_.open) {
         viewer_.openAnim.update(dt);
         if (viewer_.closing && (viewer_.openAnim.x < 0.02f || viewer_.openAnim.settled())) finishCloseViewer();
+        // Keep pan targets inside the zoomed image bounds (stick pan is unclamped).
+        if (viewer_.iw > 0 && viewer_.ih > 0) {
+            float dW = rend_.designW(), dH = rend_.designH();
+            float availW = dW - 32, availH = (dH - 44.0f) - 60.0f - 16.0f;
+            float base = std::min(availW / (float)viewer_.iw, availH / (float)viewer_.ih);
+            float limX = std::max(0.0f, (viewer_.iw * base * viewer_.zoomT - availW) * 0.5f) + 80;
+            float limY = std::max(0.0f, (viewer_.ih * base * viewer_.zoomT - availH) * 0.5f) + 80;
+            viewer_.panXT = std::max(-limX, std::min(limX, viewer_.panXT));
+            viewer_.panYT = std::max(-limY, std::min(limY, viewer_.panYT));
+        }
         if (g_reduceMotion) {
             viewer_.zoom = viewer_.zoomT;
             viewer_.panX = viewer_.panXT;
@@ -198,9 +212,18 @@ void App::frame(float dt) {
         double held = timeSec_ - ptr_.t0;
         float movedSq = (ptr_.x - ptr_.sx) * (ptr_.x - ptr_.sx) + (ptr_.y - ptr_.sy) * (ptr_.y - ptr_.sy);
         if (ptr_.touch && held >= 0.45 && movedSq < 18 * 18) {
-            ptr_.longPressed = true;
             Pane& p = panes_[ptr_.downPane];
             int effIdx = ptr_.downViewIdx >= 0 ? ptr_.downViewIdx : ptr_.tapViewIdx;
+            // Not a long-press if this press is the second half of a pending
+            // double-tap (first tap selected the item; this press opens it
+            // on release): promoting it would flip into multi-select instead.
+            bool pendingDouble = store_.settings.openDoubleTap && effIdx >= 0 &&
+                                 ptr_.lastClickPane == ptr_.downPane && ptr_.lastClickIdx == effIdx &&
+                                 timeSec_ - ptr_.lastClickT < 0.5;
+            if (pendingDouble) {
+                // stay a plain tap: release handling performs the open
+            } else {
+            ptr_.longPressed = true;
             const Entry* e = effIdx >= 0 ? entryAt(ptr_.downPane, effIdx) : nullptr;
             if (!e) {
                 // Long-press on empty area arms rubber-band selection for the
@@ -224,6 +247,7 @@ void App::frame(float dt) {
                 // subtle haptic tick if available via SDL haptics is skipped; controller grab ticks instead
 #endif
             }
+            } // else: not a pending double-tap
         }
     }
 
@@ -793,7 +817,9 @@ void App::restorePanes() {
 // ---------------- thumbnails ----------------
 TexPtr App::thumbFor(const Entry& e, const Loc& loc) {
     (void)loc;
-    if (e.dir || e.kind != EntryKind::Image) return nullptr;
+    bool wantImg = e.kind == EntryKind::Image;
+    bool wantNro = e.kind == EntryKind::App && extOf(e.name) == "nro";
+    if (e.dir || !(wantImg || wantNro)) return nullptr;
     std::string key = e.path + "@" + std::to_string(e.size) + "@" + std::to_string(e.mtime);
     auto it = thumbCache_.find(key);
     if (it != thumbCache_.end()) return it->second;
@@ -829,7 +855,19 @@ void App::thumbWorkerLoop() {
         TexPtr tex;
         try {
             int tw = 0, th = 0, tc = 0;
-            if (stbi_info(e.path.c_str(), &tw, &th, &tc) && (long long)tw * th <= 16000000LL) {
+            if (e.kind == EntryKind::App && extOf(e.name) == "nro") {
+                // Embedded .nro icon (raw JPEG/PNG in the asset section).
+                NroMeta meta;
+                vector<unsigned char> icon;
+                if (nroParseMeta(e.path, meta) && nroReadIcon(e.path, meta, icon) &&
+                    stbi_info_from_memory(icon.data(), (int)icon.size(), &tw, &th, &tc) && (long long)tw * th <= 16000000LL) {
+                    unsigned char* data = stbi_load_from_memory(icon.data(), (int)icon.size(), &tw, &th, &tc, 4);
+                    if (data) {
+                        tex = rend_.scaleToFit(rend_.makeTexture(tw, th, data), 320);
+                        free(data);
+                    }
+                }
+            } else if (stbi_info(e.path.c_str(), &tw, &th, &tc) && (long long)tw * th <= 16000000LL) {
                 unsigned char* data = stbi_load(e.path.c_str(), &tw, &th, &tc, 4);
                 if (data) {
                     tex = rend_.scaleToFit(rend_.makeTexture(tw, th, data), 320);
@@ -870,7 +908,45 @@ void App::processThumbQueue() {
     }
 }
 
+void App::launchNroEntry(const string& path) {
+    NroMeta meta;
+    if (!nroParseMeta(path, meta)) { toast("Not a valid .nro file"); return; }
+    if (meta.is32bit) { toast("32-bit apps are not supported on S2"); return; }
+    persistPanes();
+    store_.save();
+    string err;
+    if (!nroLaunch(path, err)) { toast(err.empty() ? string("Could not launch app") : err); return; }
+    // Exit cleanly: the resident hbloader loads the target app in our
+    // place, and reloads Files (the default load) when it exits.
+    quit_ = true;
+}
+
 // ---------------- open / menus ----------------
+// Format openers registered in formats.cpp (priority order there). These
+// wrappers hold the per-format preconditions/toasts for registry entries.
+void App::openAppEntry(int paneIdx, int viewIdx) {
+    Pane& p = panes_[paneIdx];
+    const Entry* e = entryAt(paneIdx, viewIdx);
+    if (!e) return;
+    Entry cur = *e;
+    if (extOf(cur.name) != "nro") { toast("Only .nro apps can be launched"); return; }
+    if (p.loc.src != Src::Local) { toast("Only local apps can be launched"); return; }
+    launchNroEntry(cur.path);
+}
+
+void App::openArchiveEntry(int paneIdx, int viewIdx) {
+    Pane& p = panes_[paneIdx];
+    const Entry* e = entryAt(paneIdx, viewIdx);
+    if (!e) return;
+    Entry cur = *e;
+    if (extOf(cur.name) == "zip") enqueueExtract(p.loc, cur);
+    else toast("Only ZIP archives can be extracted here");
+}
+
+void App::openTextEntry(int paneIdx, int viewIdx) {
+    openTextViewer(paneIdx, viewIdx);
+}
+
 void App::openEntry(int paneIdx, int viewIdx) {
     Pane& p = panes_[paneIdx];
     const Entry* e = entryAt(paneIdx, viewIdx);
@@ -883,29 +959,7 @@ void App::openEntry(int paneIdx, int viewIdx) {
         navigate(paneIdx, target);
         return;
     }
-    if (cur.kind == EntryKind::Image) {
-        openViewer(paneIdx, viewIdx);
-        return;
-    }
-    if (cur.kind == EntryKind::Archive) {
-        if (extOf(cur.name) == "zip") enqueueExtract(p.loc, cur);
-        else toast("Only ZIP archives can be extracted here");
-        return;
-    }
-    if (extOf(cur.name) == "json") {
-        openJsonEditor(paneIdx, viewIdx);
-        return;
-    }
-    {
-        static const char* readerExts[] = {"txt","md","markdown","log","csv","ini","cfg","xml","c","h","cpp","hpp","cc","py","js","ts","lua","rs","sh","htm","html"};
-        std::string ext = extOf(cur.name);
-        bool isText = false;
-        for (auto* e : readerExts) if (ext == e) isText = true;
-        if (isText) {
-            openTextViewer(paneIdx, viewIdx);
-            return;
-        }
-    }
+    if (tryOpenWithFormats(paneIdx, viewIdx, cur)) return;
     // generic fallback: properties
     openProperties(paneIdx, viewIdx);
 }
