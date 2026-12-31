@@ -166,6 +166,27 @@ static bool ftpQuote(const FtpConn& conn, const string& pass, const vector<strin
     ftpQuit(c);
     return ok;
 }
+// Like ftpQuote, but a 550 reply (already gone) counts as success:
+// deletion is idempotent, so stale listings/races must not fail a delete
+// whose goal (item gone) is already reached. Mirrors local ENOENT-ok.
+static bool ftpQuoteAllowNotFound(const FtpConn& conn, const string& pass, const vector<string>& cmds, string& err) {
+    FtpCtl c;
+    if (!ftpLogin(conn, pass, c, err, nullptr)) return false;
+    bool ok = true;
+    for (auto& cmd : cmds) {
+        int code = 0;
+        string reply;
+        if (!sendCmd(c, cmd, code, reply, nullptr, err)) { ok = false; break; }
+        if (code == 550) { err.clear(); continue; }
+        if (code < 200 || code >= 400) {
+            if (err.empty()) err = firstLineOf(reply);
+            ok = false;
+            break;
+        }
+    }
+    ftpQuit(c);
+    return ok;
+}
 bool ftpMkdir(const FtpConn& conn, const string& pass, const string& remotePath, string& err) {
     return ftpQuote(conn, pass, {"MKD " + remotePath}, err);
 }
@@ -180,9 +201,11 @@ bool ftpDeleteRecursive(const FtpConn& conn, const string& pass, const Entry& en
             for (auto& ch : children)
                 if (!ftpDeleteRecursive(conn, pass, ch, err)) return false;
         }
-        return ftpQuote(conn, pass, {"RMD " + entry.path}, err);
+        // LIST failed may simply mean the folder is already gone; the RMD
+        // attempt surfaces real errors (login/transport) while 550 = done.
+        return ftpQuoteAllowNotFound(conn, pass, {"RMD " + entry.path}, err);
     }
-    return ftpQuote(conn, pass, {"DELE " + entry.path}, err);
+    return ftpQuoteAllowNotFound(conn, pass, {"DELE " + entry.path}, err);
 }
 bool ftpDownload(const FtpConn& conn, const string& pass, const string& remotePath,
                  const string& localPath, string& err, Progress* prog) {

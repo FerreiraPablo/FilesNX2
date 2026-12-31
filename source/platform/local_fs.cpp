@@ -2,11 +2,13 @@
 #include "i18n.h"
 #include "formats.h"
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <mutex>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -69,10 +71,18 @@ bool localRename(const string& from, const string& to, string& err) {
     return false;
 }
 static bool removeRec(const string& path, string& err) {
+    // Idempotent deletion: an already-gone item is success, not failure.
+    // Listings can be stale and jobs/listings run on different threads;
+    // "not found" must never fail an otherwise-completed delete/empty.
     struct stat st;
-    if (stat(path.c_str(), &st) != 0) { err = tr("Item not found."); return false; }
+    if (stat(path.c_str(), &st) != 0) {
+        if (errno == ENOENT) return true;
+        err = tr("Item not found.");
+        return false;
+    }
     if (S_ISDIR(st.st_mode)) {
         DIR* d = opendir(path.c_str());
+        if (!d && errno == ENOENT) return true;
         if (d) {
             struct dirent* ent;
             while ((ent = readdir(d)) != nullptr) {
@@ -82,9 +92,17 @@ static bool removeRec(const string& path, string& err) {
             }
             closedir(d);
         }
-        if (rmdir(path.c_str()) != 0) { err = trf("Could not delete folder: %s", strerror(errno)); return false; }
+        if (rmdir(path.c_str()) != 0) {
+            if (errno == ENOENT) return true;
+            err = trf("Could not delete folder: %s", strerror(errno));
+            return false;
+        }
     } else {
-        if (unlink(path.c_str()) != 0) { err = trf("Could not delete: %s", strerror(errno)); return false; }
+        if (unlink(path.c_str()) != 0) {
+            if (errno == ENOENT) return true;
+            err = trf("Could not delete: %s", strerror(errno));
+            return false;
+        }
     }
     return true;
 }
@@ -237,7 +255,13 @@ static string trashUniqueName(const string& trashDir, const string& baseIn) {
     return base + " copy";
 }
 
+// Serializes listings across threads (UI, listing worker, job runner):
+// the legacy-name migration renames items+sidecars, which must never race
+// another listing (stale names -> ghost entries / failed deletes).
+static std::mutex g_trashListMutex;
+
 bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
+    std::lock_guard<std::mutex> lk(g_trashListMutex);
     out.clear();
     DIR* d = opendir(trashDir.c_str());
     if (!d) { err = tr("Trash is unavailable."); return false; }
@@ -294,11 +318,10 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
         // crawl through the whole deleted tree. Trash shows no sizes at all,
         // and folder sizes are not shown anywhere.
         struct stat st;
-        if (stat(joinPath(trashDir, n).c_str(), &st) == 0) {
-            e.dir = S_ISDIR(st.st_mode);
-            e.size = (long long)st.st_size;
-            if (e.mtime == 0) e.mtime = (long long)st.st_mtime;
-        }
+        if (stat(joinPath(trashDir, n).c_str(), &st) != 0) continue; // vanished concurrently: never list ghosts
+        e.dir = S_ISDIR(st.st_mode);
+        e.size = (long long)st.st_size;
+        if (e.mtime == 0) e.mtime = (long long)st.st_mtime;
         e.kind = kindForName(e.name, e.dir);
         out.push_back(e);
     }
