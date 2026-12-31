@@ -15,7 +15,7 @@ Loc App::parentLocOf(const Loc& l) const {
         out.path = parent;
         return out;
     }
-    if (l.src == Src::Ftp) {
+    if (l.src == Src::Remote) {
         Loc out = l;
         string parent = dirNameOf(l.path);
         if (parent.empty()) parent = "/";
@@ -491,7 +491,7 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
                 sidebarFocus_ = i;
                 if (button == 3) { // right click on ftp row -> menu
                     if (sideRows_[i].connId >= 0) {
-                        sheet_.payloadLoc.src = Src::Ftp;
+                        sheet_.payloadLoc.src = Src::Remote;
                         sheet_.payloadLoc.conn = sideRows_[i].connId;
                         sheet_.payloadLoc.path = "/";
                         openMenu(x, y, {
@@ -1474,7 +1474,7 @@ void App::padAction(uint64_t down, float dt) {
             if (sidebarFocus_ >= 0 && sidebarFocus_ < (int)sideRows_.size()) {
                 const SideRow& row = sideRows_[sidebarFocus_];
                 if (row.connId >= 0) {
-                    sheet_.payloadLoc.src = Src::Ftp;
+                    sheet_.payloadLoc.src = Src::Remote;
                     sheet_.payloadLoc.conn = row.connId;
                     sheet_.payloadLoc.path = "/";
                     openMenu(row.rect.x + 40, row.rect.y + row.rect.h * 0.5f, {

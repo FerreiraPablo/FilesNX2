@@ -1,4 +1,5 @@
 #include "app.h"
+#include "connection.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cmath>
@@ -94,8 +95,8 @@ void App::openProperties(int paneIdx, int viewIdx) {
     if (cur.dir && p.loc.src == Src::Local) sheet_.propLines.push_back({tr("Size"), formatSize(localTotalSize(cur.path)) + tr(" (contents)")});
     else if (!cur.dir) sheet_.propLines.push_back({tr("Size"), formatSize(cur.size)});
     sheet_.propLines.push_back({tr("Modified"), formatDateTime((time_t)cur.mtime)});
-    sheet_.propLines.push_back({tr("Location"), p.loc.src == Src::Ftp ? cur.path : cur.path});
-    if (p.loc.src == Src::Ftp) {
+    sheet_.propLines.push_back({tr("Location"), p.loc.src == Src::Remote ? cur.path : cur.path});
+    if (p.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(p.loc.conn);
         if (c) {
             sheet_.propLines.push_back({tr("Server"), c->host + ":" + std::to_string(c->port)});
@@ -200,7 +201,7 @@ void App::submitFtpForm(bool testOnly) {
         if (cc.resolvedIp.empty()) cc.resolvedIp = resolveHostIp(cc.host); // main thread (see fs.cpp)
         std::thread([pend, cc, pw]() {
             std::string err;
-            bool ok = ftpTest(cc, pw, err);
+            bool ok = providerForConn(cc)->test(cc, pw, err);
             std::lock_guard<std::mutex> lk(pend->m);
             pend->ok = ok; pend->err = err; pend->done = true;
         }).detach();
@@ -224,7 +225,7 @@ void App::submitFtpForm(bool testOnly) {
     int savedId = c.id;
     closeSheet();
     // navigate to the new connection
-    Loc dest; dest.src = Src::Ftp; dest.conn = savedId; dest.path = start;
+    Loc dest; dest.src = Src::Remote; dest.conn = savedId; dest.path = start;
     navigate(activePane_, dest);
     toast(tr("Connection saved"));
 }

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "connection.h"
 #include "audio.h"
 #include "formats.h"
 #include "i18n.h"
@@ -400,14 +401,14 @@ void App::startFtpList(int paneIdx, const Loc& loc, const FtpConn& conn, const s
     pendings_.push_back(pend);
     connBusyIds_[conn.id] = true;
     Loc l = loc; FtpConn c = conn; std::string pw = pass;
-    if (c.resolvedIp.empty()) c.resolvedIp = resolveHostIp(c.host); // main thread: libnx DNS crashes off-thread
+    if (c.resolvedIp.empty()) c.resolvedIp = providerForConn(c)->resolveAddress(c); // main thread: libnx DNS crashes off-thread
     struct FtpListJob { std::shared_ptr<PendingList> pend; Loc l; FtpConn c; std::string pw; };
     auto* job = new FtpListJob{pend, l, c, pw};
     auto trampoline = +[](void* arg) -> void* {
         auto* j = (FtpListJob*)arg;
         bootLog("ftpList thread: begin");
         vector<Entry> entries; string err;
-        bool ok = ftpList(j->c, j->pw, j->l.path, entries, err);
+        bool ok = providerForConn(j->c)->list(j->c, j->pw, j->l.path, entries, err);
         {
             char buf[96];
             snprintf(buf, sizeof(buf), "ftpList thread: done ok=%d n=%zu err=%.40s", ok ? 1 : 0, entries.size(), err.c_str());
@@ -460,7 +461,7 @@ void App::finishPendingLists() {
                 }
                 rebuildView(p);
             }
-            if (pend->loc.src == Src::Ftp) connBusyIds_.erase(pend->loc.conn);
+            if (pend->loc.src == Src::Remote) connBusyIds_.erase(pend->loc.conn);
             pendings_.erase(pendings_.begin() + i);
             continue;
         }
@@ -581,7 +582,7 @@ void App::enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entr
     // Copy/duplicate into the same folder (moveMode=false) stays valid.
     if (moveMode && dst == src) return;
     vector<Entry> valid;
-    bool sameDomain = src.src == dst.src && (src.src != Src::Ftp || src.conn == dst.conn);
+    bool sameDomain = src.src == dst.src && (src.src != Src::Remote || src.conn == dst.conn);
     for (auto& it : items) {
         bool bad = false;
         if (sameDomain) {
@@ -597,16 +598,16 @@ void App::enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entr
     job->dstLoc = dst;
     // Transfers out of an FTP server always copy — never delete the remote
     // source. (Same-server FTP->FTP stays a rename in JobRunner, unchanged.)
-    if (src.src == Src::Ftp && !(dst.src == Src::Ftp && src.conn == dst.conn)) moveMode = false;
+    if (src.src == Src::Remote && !(dst.src == Src::Remote && src.conn == dst.conn)) moveMode = false;
     job->moveMode = moveMode;
     job->items = valid;
     job->cacheDir = store_.cacheDir();
     job->trashDir = store_.trashDir();
-    if (src.src == Src::Ftp) {
+    if (src.src == Src::Remote) {
         const FtpConn* c = store_.findConn(src.conn);
         job->passSrc = c ? store_.decryptPass(*c) : "";
     }
-    if (dst.src == Src::Ftp) {
+    if (dst.src == Src::Remote) {
         const FtpConn* c = store_.findConn(dst.conn);
         job->passDst = c ? store_.decryptPass(*c) : "";
     }
@@ -625,7 +626,7 @@ void App::enqueueDelete(const Loc& src, const std::vector<Entry>& items, bool to
     job->toTrash = toTrash;
     job->trashDir = store_.trashDir();
     job->cacheDir = store_.cacheDir();
-    if (src.src == Src::Ftp) {
+    if (src.src == Src::Remote) {
         const FtpConn* c = store_.findConn(src.conn);
         job->passSrc = c ? store_.decryptPass(*c) : "";
     }
@@ -639,7 +640,7 @@ void App::requestDelete(const Loc& src, const std::vector<Entry>& items, bool pe
     std::string name = items.size() == 1 ? items[0].name : std::to_string(items.size()) + " items";
     std::string msg;
     if (permanent) msg = trf("Delete %s permanently? This cannot be undone.", name.c_str());
-    else if (src.src == Src::Ftp) msg = trf("Delete %s from the server? Remote deletes cannot be undone.", name.c_str());
+    else if (src.src == Src::Remote) msg = trf("Delete %s from the server? Remote deletes cannot be undone.", name.c_str());
     else msg = trf("Move %s to Trash? You can restore it later.", name.c_str());
     openConfirm(permanent ? tr("Delete Permanently") : tr("Move to Trash"), msg,
                 permanent ? "Delete" : tr("Move to Trash"),
@@ -720,9 +721,9 @@ void App::newFolderIn(int paneIdx) {
     bool good = false;
     if (p.loc.src == Src::Local) {
         good = localMkdir(joinPath(p.loc.path, name), err);
-    } else if (p.loc.src == Src::Ftp) {
+    } else if (p.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(p.loc.conn);
-        if (c) good = ftpMkdir(*c, store_.decryptPass(*c), joinPath(p.loc.path, name), err);
+        if (c) good = providerForConn(*c)->mkdir(*c, store_.decryptPass(*c), joinPath(p.loc.path, name), err);
         else err = "Connection not found.";
     }
     if (good) { refreshPane(paneIdx); toast(tr("Folder created")); }
@@ -751,9 +752,9 @@ void App::renameEntry(int paneIdx, int viewIdx) {
     string err; bool good = false;
     if (p.loc.src == Src::Local) {
         good = localRename(cur.path, joinPath(dirNameOf(cur.path), name), err);
-    } else if (p.loc.src == Src::Ftp) {
+    } else if (p.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(p.loc.conn);
-        if (c) good = ftpRename(*c, store_.decryptPass(*c), cur.path, joinPath(dirNameOf(cur.path), name), err);
+        if (c) good = providerForConn(*c)->rename(*c, store_.decryptPass(*c), cur.path, joinPath(dirNameOf(cur.path), name), err);
         else err = "Connection not found.";
     } else if (p.loc.src == Src::Trash) {
         // rename restored name is meaningless in trash; rename the trash item + sidecar name
@@ -793,7 +794,7 @@ void App::persistPanes() {
         // on launch (and, while the connect path is fragile, crash on startup
         // in a self-perpetuating loop). FTP panes restart at local home;
         // connections themselves live in settings.conns for manual opening.
-        ps.loc = panes_[i].loc.src == Src::Ftp ? locEncode(effectiveHome())
+        ps.loc = panes_[i].loc.src == Src::Remote ? locEncode(effectiveHome())
                                                 : locEncode(panes_[i].loc);
         ps.view = panes_[i].viewMode;
         ps.sort = panes_[i].sortMode;
@@ -811,7 +812,7 @@ void App::restorePanes() {
         Loc l;
         // Ignore saved FTP locations (see persistPanes): never auto-connect
         // on launch. The pane keeps its local-home default from init.
-        if (locDecode(sp[i].loc, l) && l.src != Src::Ftp) panes_[i].loc = l;
+        if (locDecode(sp[i].loc, l) && l.src != Src::Remote) panes_[i].loc = l;
         panes_[i].viewMode = sp[i].view == 1 ? 1 : 0;
         panes_[i].sortMode = std::max(0, std::min(3, sp[i].sort));
     }

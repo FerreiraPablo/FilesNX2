@@ -139,7 +139,7 @@ void App::rebuildSideRows() {
     for (auto& enc : store_.settings.favorites) {
         Loc l; if (!locDecode(enc, l)) continue;
         std::string title;
-        if (l.src == Src::Ftp) { const FtpConn* c = store_.findConn(l.conn); title = c ? c->title : ""; }
+        if (l.src == Src::Remote) { const FtpConn* c = store_.findConn(l.conn); title = c ? c->title : ""; }
         row(Icon::Star, locDisplayName(l, title), l);
         sideRows_.back().icon = iconForLocKind(l) == Icon::Folder && !enc.empty() && enc[0] == 'F' ? Icon::Globe : Icon::Star;
     }
@@ -150,7 +150,7 @@ void App::rebuildSideRows() {
             if (shown++ >= 5) break;
             Loc l; if (!locDecode(enc, l)) continue;
             std::string title;
-            if (l.src == Src::Ftp) { const FtpConn* c = store_.findConn(l.conn); if (!c) continue; title = c->title; }
+            if (l.src == Src::Remote) { const FtpConn* c = store_.findConn(l.conn); if (!c) continue; title = c->title; }
             row(Icon::Clock, locDisplayName(l, title), l);
         }
     }
@@ -158,7 +158,7 @@ void App::rebuildSideRows() {
     row(Icon::Home, tr("SD Card"), effectiveHome());
     head(tr("Network"));
     for (auto& c : store_.settings.conns) {
-        Loc l; l.src = Src::Ftp; l.conn = c.id; l.path = c.startPath.empty() ? "/" : c.startPath;
+        Loc l; l.src = Src::Remote; l.conn = c.id; l.path = c.startPath.empty() ? "/" : c.startPath;
         row(Icon::Globe, c.title.empty() ? c.host : c.title, l);
         SideRow& r = sideRows_.back();
         r.connId = c.id;
@@ -166,7 +166,7 @@ void App::rebuildSideRows() {
     }
     {
         SideRow r; r.kind = SideRow::AddConn; r.icon = Icon::Plus; r.label = tr("Add Connection");
-        Loc l; l.src = Src::Ftp; l.path = "/";
+        Loc l; l.src = Src::Remote; l.path = "/";
         r.loc = l;
         sideRows_.push_back(r);
     }
@@ -214,7 +214,7 @@ void App::activateSideRow(int idx) {
         return;
     }
     if (r.kind != SideRow::Nav) return;
-    if (r.loc.src == Src::Ftp && store_.hasPin() && !store_.unlocked) {
+    if (r.loc.src == Src::Remote && store_.hasPin() && !store_.unlocked) {
         toast(tr("Unlock with your PIN first"));
         locked_ = true;
         return;
@@ -365,7 +365,7 @@ void App::searchPathEdit(int paneIdx) {
     if (p.loc.src == Src::Trash) { toast(tr("Trash has no path to edit")); return; }
     std::string initial = p.loc.path;
     std::string out;
-    bool ok = showSwkbd(initial, out, p.loc.src == Src::Ftp ? "Remote Path" : "Path", false, false, 512, 1);
+    bool ok = showSwkbd(initial, out, p.loc.src == Src::Remote ? "Remote Path" : "Path", false, false, 512, 1);
     if (!ok || out.empty()) return;
     out = trim(out);
     if (p.loc.src == Src::Local) {
@@ -969,7 +969,7 @@ void App::drawPathbar(int i, const RectF& r) {
         std::vector<Seg> segs;
         if (p.loc.src == Src::Trash) {
             segs.push_back({tr("Trash"), p.loc});
-        } else if (p.loc.src == Src::Ftp) {
+        } else if (p.loc.src == Src::Remote) {
             const FtpConn* c = store_.findConn(p.loc.conn);
             std::string rootName = c ? (c->title.empty() ? c->host : c->title) : std::string(tr("Network"));
             Loc root = p.loc; root.path = "/";

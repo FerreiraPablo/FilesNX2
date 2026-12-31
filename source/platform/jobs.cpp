@@ -1,3 +1,4 @@
+#include "connection.h"
 #include "fs.h"
 #include "i18n.h"
 #include <algorithm>
@@ -58,10 +59,10 @@ static bool transferLocalToFtp(Job& job, const string& srcPath, const string& ds
     if (!localStat(srcPath, st)) { err = tr("Source not found."); return false; }
     string dstPath = joinPath(dstRemoteDir, st.name);
     if (!st.dir) {
-        return ftpUpload(*conn, job.passDst, srcPath, dstPath, err, &prog);
+        return providerForConn(*conn)->upload(*conn, job.passDst, srcPath, dstPath, err, &prog);
     }
     string e2;
-    if (!ftpMkdir(*conn, job.passDst, dstPath, e2)) { /* may exist */ }
+    if (!providerForConn(*conn)->mkdir(*conn, job.passDst, dstPath, e2)) { /* may exist */ }
     vector<Entry> items;
     if (!localList(srcPath, items, err)) return false;
     for (auto& ch : items) {
@@ -74,11 +75,11 @@ static bool transferFtpToLocal(Job& job, const Entry& entry, const string& dstLo
                                const FtpConn* conn, string& err, Progress& prog) {
     string dstPath = joinPath(dstLocalDir, entry.name);
     if (!entry.dir) {
-        return ftpDownload(*conn, job.passSrc, entry.path, uniquePath(dstPath).empty() ? dstPath : dstPath, err, &prog);
+        return providerForConn(*conn)->download(*conn, job.passSrc, entry.path, uniquePath(dstPath).empty() ? dstPath : dstPath, err, &prog);
     }
     if (!ensureDir(dstPath)) { err = tr("Cannot create folder on SD."); return false; }
     vector<Entry> items;
-    if (!ftpList(*conn, job.passSrc, entry.path, items, err)) return false;
+    if (!providerForConn(*conn)->list(*conn, job.passSrc, entry.path, items, err)) return false;
     for (auto& ch : items) {
         if (prog.cancelled()) { err = tr("Cancelled."); return false; }
         if (!transferFtpToLocal(job, ch, dstPath, conn, err, prog)) return false;
@@ -169,7 +170,7 @@ void JobRunner::runJob(Job& job) {
         string tmpZip;
         bool cleanup = false;
         job.status = "Extracting " + (job.items.empty() ? string("archive") : job.items[0].name);
-        if (job.srcLoc.src == Src::Ftp) {
+        if (job.srcLoc.src == Src::Remote) {
             extern const FtpConn* jobResolveConn(int id);
             const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
             if (!conn || job.items.empty()) {
@@ -180,7 +181,7 @@ void JobRunner::runJob(Job& job) {
                 zipPath = tmpZip;
                 cleanup = true;
                 Progress prog; prog.cancelFlag = &job.cancel;
-                ok = ftpDownload(*conn, job.passSrc, job.items[0].path, tmpZip, err, &prog);
+                ok = providerForConn(*conn)->download(*conn, job.passSrc, job.items[0].path, tmpZip, err, &prog);
             }
         }
         if (ok) ok = extractZipFile(zipPath, job.extractDest, job, err);
@@ -211,7 +212,7 @@ void JobRunner::runJob(Job& job) {
         }
     } else if (job.kind == Job::DeleteItems) {
         job.status = tr("Deleting…");
-        if (job.srcLoc.src == Src::Ftp) {
+        if (job.srcLoc.src == Src::Remote) {
             extern const FtpConn* jobResolveConn(int id);
             const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
             if (!conn) { ok = false; err = "Connection not found."; }
@@ -219,7 +220,7 @@ void JobRunner::runJob(Job& job) {
                 for (auto& it : job.items) {
                     if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
                     string e2;
-                    if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { ok = false; err = e2; break; }
+                    if (!providerForConn(*conn)->removeRecursive(*conn, job.passSrc, it, e2)) { ok = false; err = e2; break; }
                 }
             }
             job.done = true; job.failed = !ok; job.error = err; job.status = ok ? "Done" : err;
@@ -234,7 +235,7 @@ void JobRunner::runJob(Job& job) {
             } else if (job.srcLoc.src == Src::Trash) {
                 // handled by size computed in UI (caller passes trashDir) — permanent
                 if (!trashDeleteItem(job.trashDir, it.path, e2)) { ok = false; err = e2; }
-            } else if (job.srcLoc.src == Src::Ftp) {
+            } else if (job.srcLoc.src == Src::Remote) {
                 // conn resolved by caller through passSrc host encoding? handled in UI via dstLoc.conn
                 ok = false; err = "FTP delete needs a connection."; break;
             }
@@ -248,8 +249,8 @@ void JobRunner::runJob(Job& job) {
         // To keep fs.cpp self-contained we re-resolve through a UI-provided registry:
         extern const FtpConn* jobResolveConn(int id);
         // NOTE: implemented in app.cpp via a global registry pointer.
-        const FtpConn* srcConn = job.srcLoc.src == Src::Ftp ? jobResolveConn(job.srcLoc.conn) : nullptr;
-        const FtpConn* dstConn = job.dstLoc.src == Src::Ftp ? jobResolveConn(job.dstLoc.conn) : nullptr;
+        const FtpConn* srcConn = job.srcLoc.src == Src::Remote ? jobResolveConn(job.srcLoc.conn) : nullptr;
+        const FtpConn* dstConn = job.dstLoc.src == Src::Remote ? jobResolveConn(job.dstLoc.conn) : nullptr;
         long long total = 0;
         for (auto& it : job.items) {
             if (job.srcLoc.src == Src::Local) total += localTotalSize(it.path);
@@ -273,29 +274,29 @@ void JobRunner::runJob(Job& job) {
                 itemOk = localCopyRecursive(it.path, dstPath, e2, &shim);
                 prog.doneBytes += shim.doneBytes;
                 if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
-            } else if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Ftp && dstConn) {
+            } else if (job.srcLoc.src == Src::Local && job.dstLoc.src == Src::Remote && dstConn) {
                 Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
                 itemOk = transferLocalToFtp(job, it.path, dstDir, dstConn, e2, sub);
                 prog.doneBytes = sub.doneBytes;
                 if (itemOk && job.moveMode) localRemoveRecursive(it.path, e2);
-            } else if (job.srcLoc.src == Src::Ftp && job.dstLoc.src == Src::Local && srcConn) {
+            } else if (job.srcLoc.src == Src::Remote && job.dstLoc.src == Src::Local && srcConn) {
                 string dstPath = joinPath(dstDir, it.name);
                 if (it.dir) ensureDir(dstPath);
                 Progress sub; sub.cancelFlag = &job.cancel; sub.baseDone = prog.doneBytes; sub.baseTotal = total;
                 itemOk = transferFtpToLocal(job, it, dstDir, srcConn, e2, sub);
                 prog.doneBytes = sub.doneBytes;
                 // FTP->local always copies: the remote source is kept.
-            } else if (job.srcLoc.src == Src::Ftp && job.dstLoc.src == Src::Ftp && srcConn && dstConn) {
+            } else if (job.srcLoc.src == Src::Remote && job.dstLoc.src == Src::Remote && srcConn && dstConn) {
                 if (job.srcLoc.conn == job.dstLoc.conn) {
                     string to = joinPath(dstDir, it.name);
-                    itemOk = ftpRename(*srcConn, job.passSrc, it.path, to, e2);
+                    itemOk = providerForConn(*srcConn)->rename(*srcConn, job.passSrc, it.path, to, e2);
                 } else {
                     // via temp cache file
                     string tmp = job.cacheDir + it.name;
                     ensureDir(job.cacheDir);
                     Progress sub; sub.cancelFlag = &job.cancel;
-                    itemOk = ftpDownload(*srcConn, job.passSrc, it.path, tmp, e2, &sub);
-                    if (itemOk) itemOk = ftpUpload(*dstConn, job.passDst, tmp, joinPath(dstDir, it.name), e2, &sub);
+                    itemOk = providerForConn(*srcConn)->download(*srcConn, job.passSrc, it.path, tmp, e2, &sub);
+                    if (itemOk) itemOk = providerForConn(*dstConn)->upload(*dstConn, job.passDst, tmp, joinPath(dstDir, it.name), e2, &sub);
                     unlink(tmp.c_str());
                     // Cross-server FTP->FTP always copies: source is kept.
                 }
@@ -325,7 +326,7 @@ bool ftpDeleteViaJob(Job& job, string& err) {
     for (auto& it : job.items) {
         if (job.cancel) { err = tr("Cancelled."); return false; }
         string e2;
-        if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { err = e2; return false; }
+        if (!providerForConn(*conn)->removeRecursive(*conn, job.passSrc, it, e2)) { err = e2; return false; }
     }
     return true;
 }

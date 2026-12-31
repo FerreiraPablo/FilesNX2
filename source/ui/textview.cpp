@@ -1,4 +1,5 @@
 #include "app.h"
+#include "connection.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,7 @@ static bool readLocalOrFtp(App& /*self*/, const Loc& loc, const Entry& entry, co
         if (!readTextFile(localPath, content)) { err = "Could not read file."; return false; }
         return true;
     }
-    if (loc.src == Src::Ftp) {
+    if (loc.src == Src::Remote) {
         const FtpConn* c = store.findConn(loc.conn);
         if (!c) { err = "Connection not found."; return false; }
         ensureDir(store.cacheDir());
@@ -31,7 +32,7 @@ static bool readLocalOrFtp(App& /*self*/, const Loc& loc, const Entry& entry, co
         localPath = store.cacheDir() + "edit_" + safe;
         isTemp = true;
         Progress prog;
-        if (!ftpDownload(*c, store.decryptPass(*c), entry.path, localPath, err, &prog)) {
+        if (!providerForConn(*c)->download(*c, store.decryptPass(*c), entry.path, localPath, err, &prog)) {
             if (err.empty()) err = "Download failed.";
             return false;
         }
@@ -761,10 +762,10 @@ void App::jsonSave() {
     std::string pretty = jsonStringifyPretty(json_.root);
     std::string err;
     bool ok = false;
-    if (json_.loc.src == Src::Ftp) {
+    if (json_.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(json_.loc.conn);
         if (c && writeTextFile(json_.localPath, pretty)) {
-            ok = ftpUpload(*c, store_.decryptPass(*c), json_.localPath, json_.entry.path, err, nullptr);
+            ok = providerForConn(*c)->upload(*c, store_.decryptPass(*c), json_.localPath, json_.entry.path, err, nullptr);
         } else if (!c) err = "Connection not found.";
     } else {
         ok = writeTextFile(json_.localPath, pretty);
@@ -870,7 +871,7 @@ void App::enqueueExtract(const Loc& src, const Entry& entry) {
     job->items = {entry};
     job->cacheDir = store_.cacheDir();
     job->trashDir = store_.trashDir();
-    if (src.src == Src::Ftp) {
+    if (src.src == Src::Remote) {
         const FtpConn* c = store_.findConn(src.conn);
         job->passSrc = c ? store_.decryptPass(*c) : "";
         job->extractDest = uniquePath(store_.baseDir() + "extracted/" + entry.name.substr(0, entry.name.size() - 4));

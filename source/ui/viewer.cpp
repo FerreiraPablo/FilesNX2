@@ -1,4 +1,5 @@
 #include "app.h"
+#include "connection.h"
 #include "i18n.h"
 #include <algorithm>
 #include <cmath>
@@ -59,7 +60,7 @@ void App::openViewer(int paneIdx, int viewIdx) {
             toast(tr("Could not open image"));
             return;
         }
-    } else if (p.loc.src == Src::Ftp) {
+    } else if (p.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(p.loc.conn);
         if (!c) { toast(tr("Connection not found")); return; }
         ensureDir(store_.cacheDir());
@@ -69,7 +70,7 @@ void App::openViewer(int paneIdx, int viewIdx) {
         string err;
         Progress prog;
         toast(tr("Downloading preview…"));
-        if (!ftpDownload(*c, store_.decryptPass(*c), e->path, tmp, err, &prog)) {
+        if (!providerForConn(*c)->download(*c, store_.decryptPass(*c), e->path, tmp, err, &prog)) {
             toast(err.empty() ? tr("Download failed") : err);
             return;
         }
@@ -222,14 +223,14 @@ bool App::viewerSave(bool asCopy) {
         if (readAllFile(tmpEnc, bytes)) ok = writeAllFile(dst, bytes);
         if (ok && !asCopy) viewer_.localPath = dst;
         if (ok && asCopy) { viewer_.entry.name = outName; viewer_.entry.path = dst; viewer_.localPath = dst; }
-    } else if (viewer_.srcLoc.src == Src::Ftp) {
+    } else if (viewer_.srcLoc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(viewer_.srcLoc.conn);
         if (!c) { viewer_.saveErr = "Connection not found"; unlink(tmpEnc.c_str()); return false; }
         std::string dstRemote = joinPath(dirNameOf(viewer_.entry.path), outName);
         if (asCopy) {
             // uniquify against listing
             vector<Entry> sibs; string e2;
-            if (ftpList(*c, store_.decryptPass(*c), dirNameOf(viewer_.entry.path), sibs, e2)) {
+            if (providerForConn(*c)->list(*c, store_.decryptPass(*c), dirNameOf(viewer_.entry.path), sibs, e2)) {
                 for (int i = 2; i < 100; i++) {
                     bool exists = false;
                     for (auto& s : sibs) if (s.name == baseNameOf(dstRemote)) exists = true;
@@ -243,7 +244,7 @@ bool App::viewerSave(bool asCopy) {
             }
         }
         string err; Progress prog;
-        ok = ftpUpload(*c, store_.decryptPass(*c), tmpEnc, dstRemote, err, &prog);
+        ok = providerForConn(*c)->upload(*c, store_.decryptPass(*c), tmpEnc, dstRemote, err, &prog);
         if (!ok) viewer_.saveErr = err.empty() ? "Upload failed" : err;
         else if (asCopy) { viewer_.entry.name = baseNameOf(dstRemote); viewer_.entry.path = dstRemote; }
     }

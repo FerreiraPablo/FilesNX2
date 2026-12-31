@@ -68,7 +68,7 @@ string jsonEscape(const string& s);
 string jsonStringify(const Json& j);
 
 // ---- Locations & entries ----
-enum class Src { Local, Ftp, Trash };
+enum class Src { Local, Remote, Ftp = Remote, Trash };
 
 struct Loc {
     Src src = Src::Local;
@@ -109,6 +109,7 @@ struct FtpConn {
     bool passive = true;
     bool verify = true;
     string startPath = "/";
+    int kind = 0;                 // connection provider kind (0 = FTP; see platform/connection.h)
     string resolvedIp;            // runtime only: pre-resolved host (not serialized)
 };
 

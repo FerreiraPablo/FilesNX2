@@ -1,4 +1,5 @@
 #include "core.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -445,7 +446,7 @@ bool locDecode(const string& s, Loc& out) {
     if (startsWith(s, "F:")) {
         size_t pos = s.find(':', 2);
         if (pos == string::npos) return false;
-        out.src = Src::Ftp;
+        out.src = Src::Remote;
         out.conn = atoi(s.substr(2, pos-2).c_str());
         out.path = s.substr(pos+1);
         if (out.path.empty()) out.path = "/";
@@ -454,14 +455,14 @@ bool locDecode(const string& s, Loc& out) {
     return false;
 }
 string locDisplayName(const Loc& l, const string& connTitle) {
-    if (l.src == Src::Trash) return "Trash";
-    if (l.src == Src::Ftp) {
-        if (l.path == "/" || l.path.empty()) return connTitle.empty() ? string("Network") : connTitle;
+    if (l.src == Src::Trash) return tr("Trash");
+    if (l.src == Src::Remote) {
+        if (l.path == "/" || l.path.empty()) return connTitle.empty() ? string(tr("Network")) : connTitle;
         return baseNameOf(l.path);
     }
-    if (isRootish(l.path)) return "SD Card";
+    if (isRootish(l.path)) return tr("SD Card");
     string b = baseNameOf(l.path);
-    return b.empty() ? string("SD Card") : b;
+    return b.empty() ? string(tr("SD Card")) : b;
 }
 
 Loc childLoc(const Loc& parent, const Entry& e) {
@@ -650,6 +651,7 @@ void Store::load() {
             c.verify = ec.find("verify")->asBool(true);
             c.startPath = ec.find("startPath")->asStr("/");
             if (c.startPath.empty()) c.startPath = "/";
+            { auto* kv = ec.find("kind"); c.kind = kv ? (int)kv->asInt(0) : 0; }
             s.conns.push_back(c);
         }
     }
@@ -685,7 +687,7 @@ void Store::save() {
         pI("id", c.id); pS("title", c.title); pS("host", c.host); pS("user", c.user);
         pS("passEnc", c.passEnc); pI("port", c.port);
         pB("ftps", c.ftps); pB("ftpsImplicit", c.ftpsImplicit); pB("passive", c.passive); pB("verify", c.verify);
-        pS("startPath", c.startPath);
+        pS("startPath", c.startPath); pI("kind", c.kind);
         conns.arr.push_back(e);
     }
     j.obj.push_back({"conns", conns});

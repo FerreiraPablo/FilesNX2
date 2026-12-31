@@ -1,4 +1,5 @@
 #include "app.h"
+#include "connection.h"
 #include "audio.h"
 #include "i18n.h"
 #include "stb_image.h"
@@ -127,7 +128,7 @@ bool App::loadAudioTrack(int idx, bool autoplay) {
     string local;
     if (player_.loc.src == Src::Local) {
         local = trackEntry.path;
-    } else if (player_.loc.src == Src::Ftp) {
+    } else if (player_.loc.src == Src::Remote) {
         const FtpConn* c = store_.findConn(player_.loc.conn);
         if (!c) { toast(tr("Connection not found")); return false; }
         ensureDir(store_.cacheDir());
@@ -136,7 +137,7 @@ bool App::loadAudioTrack(int idx, bool autoplay) {
         local = store_.cacheDir() + "audio_" + safe;
         Progress prog;
         string err;
-        if (!ftpDownload(*c, store_.decryptPass(*c), trackEntry.path, local, err, &prog)) {
+        if (!providerForConn(*c)->download(*c, store_.decryptPass(*c), trackEntry.path, local, err, &prog)) {
             toast(err.empty() ? string(tr("Download failed")) : err);
             return false;
         }
