@@ -1,5 +1,6 @@
 #include "app.h"
 #include "audio.h"
+#include "i18n.h"
 #include "stb_image.h"
 #include <algorithm>
 #include <cmath>
@@ -93,7 +94,7 @@ void App::openAudioPlayer(int paneIdx, int viewIdx) {
     const Entry* e = entryAt(paneIdx, viewIdx);
     if (!e) return;
     Entry cur = *e;
-    if (extOf(cur.name) == "m4a") { toast("M4A playback is not supported yet"); return; }
+    if (extOf(cur.name) == "m4a") { toast(tr("M4A playback is not supported yet")); return; }
     // Playlist: audio files of this pane in current view order.
     player_.playlist.clear();
     for (int i : p.view) {
@@ -121,38 +122,38 @@ bool App::loadAudioTrack(int idx, bool autoplay) {
     if (player_.isTemp && !player_.localPath.empty()) unlink(player_.localPath.c_str());
     player_.isTemp = false;
     player_.localPath.clear();
-    const Entry& tr = player_.playlist[idx];
+    const Entry& trackEntry = player_.playlist[idx];
     player_.index = idx;
     string local;
     if (player_.loc.src == Src::Local) {
-        local = tr.path;
+        local = trackEntry.path;
     } else if (player_.loc.src == Src::Ftp) {
         const FtpConn* c = store_.findConn(player_.loc.conn);
-        if (!c) { toast("Connection not found"); return false; }
+        if (!c) { toast(tr("Connection not found")); return false; }
         ensureDir(store_.cacheDir());
         string safe;
-        for (char ch : tr.name) safe += (isalnum((unsigned char)ch) || ch == '.' || ch == '_' || ch == '-') ? ch : '_';
+        for (char ch : trackEntry.name) safe += (isalnum((unsigned char)ch) || ch == '.' || ch == '_' || ch == '-') ? ch : '_';
         local = store_.cacheDir() + "audio_" + safe;
         Progress prog;
         string err;
-        if (!ftpDownload(*c, store_.decryptPass(*c), tr.path, local, err, &prog)) {
-            toast(err.empty() ? string("Download failed") : err);
+        if (!ftpDownload(*c, store_.decryptPass(*c), trackEntry.path, local, err, &prog)) {
+            toast(err.empty() ? string(tr("Download failed")) : err);
             return false;
         }
         player_.isTemp = true;
     } else {
-        toast("Audio is not available here");
+        toast(tr("Audio is not available here"));
         return false;
     }
     player_.localPath = local;
     string err;
     if (!audioLoad(local, autoplay, err)) {
-        toast(err.empty() ? string("Could not play this file") : err);
+        toast(err.empty() ? string(tr("Could not play this file")) : err);
         if (player_.isTemp) { unlink(local.c_str()); player_.isTemp = false; }
         return false;
     }
     const AudioMeta& m = audioCurrentMeta();
-    player_.title = !m.title.empty() ? m.title : tr.name;
+    player_.title = !m.title.empty() ? m.title : trackEntry.name;
     player_.artist = m.artist;
     player_.album = m.album;
     player_.year = m.year;
@@ -458,9 +459,9 @@ void App::drawAudioPlayer() {
     std::string dev = lastInput_ == LastInput::Pad ? "s2" : lastInput_ == LastInput::Touch ? "touch" : "kbm";
     struct Pr { const char* act; const char* label; };
     std::vector<Pr> prs = {
-        {"open", player_.playing ? "Pause" : "Play"},
-        {"nav", "Seek"},
-        {"back", "Close"},
+        {"open", player_.playing ? tr("Pause") : tr("Play")},
+        {"nav", tr("Seek")},
+        {"back", tr("Close")},
     };
     float px2 = sp::s16;
     float pcy = y0 + lay::promptBarH * 0.5f;

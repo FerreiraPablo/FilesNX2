@@ -1,5 +1,6 @@
 #include "app.h"
 #include "audio.h"
+#include "i18n.h"
 #include <SDL_image.h>
 #include "stb_image.h" // declarations only (implementation lives in viewer.cpp)
 #include <algorithm>
@@ -43,6 +44,7 @@ bool App::init(SDL_Window* win, SDL_Renderer* r) {
     store_.init("sdmc:/switch/FileExplorerPremium/");
     jobRegisterStore(&store_);
     store_.load();
+    setLanguage(store_.settings.language);
     ensureNetworkInit(); // init already ran in userAppInit; this traces the results
     cleanupOrphanFiles(store_.trashDir(), store_.cacheDir()); // upgrade sweep (see fs.cpp)
     jobs_.init();
@@ -228,7 +230,7 @@ void App::frame(float dt) {
             if (!e) {
                 // Long-press on empty area arms rubber-band selection for the
                 // ensuing drag (plain drag scrolls instead).
-                toast("Drag to select multiple items");
+                toast(tr("Drag to select multiple items"));
             }
             if (e) {
                 enterSelecting(ptr_.downPane, true);
@@ -242,7 +244,7 @@ void App::frame(float dt) {
                     ptr_.rubberCandidate = false;
                     ptr_.rubber = false;
                 }
-                toast("Multi-select on — tap more items, drag to move");
+                toast(tr("Multi-select on — tap more items, drag to move"));
 #ifdef __SWITCH__
                 // subtle haptic tick if available via SDL haptics is skipped; controller grab ticks instead
 #endif
@@ -570,7 +572,7 @@ bool App::showSwkbd(const std::string& initial, std::string& out, const std::str
 // ---------------- file operations ----------------
 void App::enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entry>& items, bool moveMode) {
     if (items.empty()) return;
-    if (src.src == Src::Trash) { toast("Trash items can't be moved — restore first"); return; }
+    if (src.src == Src::Trash) { toast(tr("Trash items can't be moved — restore first")); return; }
     // Invalid transfers never become jobs. Moving an item onto itself (same
     // folder), into itself, or into its own subtree is a no-op the user can
     // land on by regretting a drag halfway — filter those items out; if
@@ -607,7 +609,7 @@ void App::enqueueTransfer(const Loc& src, const Loc& dst, const std::vector<Entr
         const FtpConn* c = store_.findConn(dst.conn);
         job->passDst = c ? store_.decryptPass(*c) : "";
     }
-    job->title = (moveMode ? "Moving " : "Copying ") +
+    job->title = (moveMode ? tr("Moving ") : tr("Copying ")) +
         (valid.size() == 1 ? valid[0].name : std::to_string(valid.size()) + " items");
     jobs_.enqueue(job);
     toast(job->title + "…");
@@ -626,7 +628,7 @@ void App::enqueueDelete(const Loc& src, const std::vector<Entry>& items, bool to
         const FtpConn* c = store_.findConn(src.conn);
         job->passSrc = c ? store_.decryptPass(*c) : "";
     }
-    job->title = std::string("Deleting ") +
+    job->title = std::string(tr("Deleting ")) +
         (items.size() == 1 ? items[0].name : std::to_string(items.size()) + " items");
     jobs_.enqueue(job);
 }
@@ -635,18 +637,18 @@ void App::requestDelete(const Loc& src, const std::vector<Entry>& items, bool pe
     if (items.empty()) return;
     std::string name = items.size() == 1 ? items[0].name : std::to_string(items.size()) + " items";
     std::string msg;
-    if (permanent) msg = "Delete " + name + " permanently? This cannot be undone.";
-    else if (src.src == Src::Ftp) msg = "Delete " + name + " from the server? Remote deletes cannot be undone.";
-    else msg = "Move " + name + " to Trash? You can restore it later.";
-    openConfirm(permanent ? "Delete Permanently" : "Move to Trash", msg,
-                permanent ? "Delete" : "Move to Trash",
+    if (permanent) msg = trf("Delete %s permanently? This cannot be undone.", name.c_str());
+    else if (src.src == Src::Ftp) msg = trf("Delete %s from the server? Remote deletes cannot be undone.", name.c_str());
+    else msg = trf("Move %s to Trash? You can restore it later.", name.c_str());
+    openConfirm(permanent ? tr("Delete Permanently") : tr("Move to Trash"), msg,
+                permanent ? "Delete" : tr("Move to Trash"),
                 true, 9001, src, items, activePane_);
 }
 
 void App::confirmedDelete() {
     Loc src = sheet_.payloadLoc;
     auto items = sheet_.payloadItems;
-    bool permanent = sheet_.title == "Delete Permanently";
+    bool permanent = sheet_.title == tr("Delete Permanently");
     lastDeletedLoc_ = src;
     lastDeletedItems_ = items;
     if (src.src == Src::Trash) {
@@ -662,8 +664,8 @@ void App::confirmedDelete() {
     // schedule refreshes repeatedly for a bit via toast action none; immediate refresh may race job.
     // Poll: refresh source pane after short delay handled by pendingJobRefresh list in drawJobsBadge.
     (void)ap;
-    toast(src.src == Src::Local && !permanent ? "Moved to Trash" : "Deleted",
-          src.src == Src::Local && !permanent ? "Undo" : "", 9201);
+    toast(src.src == Src::Local && !permanent ? tr("Moved to Trash") : tr("Deleted"),
+          src.src == Src::Local && !permanent ? tr("Undo") : "", 9201);
     // refresh now + again soon
     refreshPane(activePane_);
 }
@@ -672,29 +674,29 @@ void App::requestEmptyTrash() {
     vector<Entry> items;
     string err;
     if (!trashList(store_.trashDir(), items, err) || items.empty()) {
-        toast("Trash is already empty");
+        toast(tr("Trash is already empty"));
         return;
     }
-    string msg = items.size() == 1 ? "Delete 1 item permanently? This cannot be undone."
-                                   : "Delete " + std::to_string(items.size()) + " items permanently? This cannot be undone.";
-    openConfirm("Empty Trash", msg, "Empty Trash", true, 9002, Loc{}, {}, activePane_);
+    string msg = items.size() == 1 ? string(tr("Delete 1 item permanently? This cannot be undone."))
+                                   : trf("Delete %d items permanently? This cannot be undone.", (int)items.size());
+    openConfirm(tr("Empty Trash"), msg, tr("Empty Trash"), true, 9002, Loc{}, {}, activePane_);
 }
 
 void App::confirmedEmptyTrash() {
     auto job = std::make_shared<Job>();
     job->kind = Job::EmptyTrash;
     job->trashDir = store_.trashDir();
-    job->title = "Emptying Trash";
+    job->title = tr("Emptying Trash");
     jobs_.enqueue(job);
-    toast("Emptying Trash…");
+    toast(tr("Emptying Trash…"));
     for (int i = 0; i < (int)panes_.size(); i++)
         if (panes_[i].loc.src == Src::Trash) refreshPane(i);
 }
 
 void App::pasteClipboard(int dstPaneIdx) {
-    if (!clip_.valid || clip_.items.empty()) { toast("Nothing to copy"); return; }
+    if (!clip_.valid || clip_.items.empty()) { toast(tr("Nothing to copy")); return; }
     Loc dst = panes_[dstPaneIdx].loc;
-    if (dst.src == Src::Trash) { toast("Can't paste into Trash"); return; }
+    if (dst.src == Src::Trash) { toast(tr("Can't paste into Trash")); return; }
     enqueueTransfer(clip_.src, dst, clip_.items, clip_.cut);
     if (clip_.cut) { clip_.valid = false; clip_.items.clear(); clip_.cut = false; }
     refreshPane(dstPaneIdx);
@@ -709,9 +711,9 @@ void App::duplicateSelected(int paneIdx) {
 
 void App::newFolderIn(int paneIdx) {
     Pane& p = panes_[paneIdx];
-    if (p.loc.src == Src::Trash) { toast("Can't create folders in Trash"); return; }
+    if (p.loc.src == Src::Trash) { toast(tr("Can't create folders in Trash")); return; }
     std::string name;
-    bool ok = showSwkbd("New Folder", name, "New Folder Name", false, false, 128, 1);
+    bool ok = showSwkbd(tr("New Folder"), name, tr("New Folder Name"), false, false, 128, 1);
     if (!ok || name.empty()) return;
     string err;
     bool good = false;
@@ -722,19 +724,19 @@ void App::newFolderIn(int paneIdx) {
         if (c) good = ftpMkdir(*c, store_.decryptPass(*c), joinPath(p.loc.path, name), err);
         else err = "Connection not found.";
     }
-    if (good) { refreshPane(paneIdx); toast("Folder created"); }
-    else toast(err.empty() ? "Could not create folder" : err);
+    if (good) { refreshPane(paneIdx); toast(tr("Folder created")); }
+    else toast(err.empty() ? tr("Could not create folder") : err);
 }
 
 void App::newTextIn(int paneIdx) {
     Pane& p = panes_[paneIdx];
-    if (p.loc.src != Src::Local) { toast("New text files are local only"); return; }
+    if (p.loc.src != Src::Local) { toast(tr("New text files are local only")); return; }
     std::string name;
-    bool ok = showSwkbd("Untitled.txt", name, "New Text File", false, false, 128, 1);
+    bool ok = showSwkbd("Untitled.txt", name, tr("New Text File"), false, false, 128, 1);
     if (!ok || name.empty()) return;
     string path = uniquePath(joinPath(p.loc.path, name));
-    if (writeTextFile(path, "")) { refreshPane(paneIdx); toast("File created"); }
-    else toast("Could not create file");
+    if (writeTextFile(path, "")) { refreshPane(paneIdx); toast(tr("File created")); }
+    else toast(tr("Could not create file"));
 }
 
 void App::renameEntry(int paneIdx, int viewIdx) {
@@ -743,7 +745,7 @@ void App::renameEntry(int paneIdx, int viewIdx) {
     if (!e) return;
     Entry cur = *e;
     std::string name;
-    bool ok = showSwkbd(cur.name, name, "Rename", false, false, 255, 1);
+    bool ok = showSwkbd(cur.name, name, tr("Rename"), false, false, 255, 1);
     if (!ok || name.empty() || name == cur.name) return;
     string err; bool good = false;
     if (p.loc.src == Src::Local) {
@@ -756,23 +758,23 @@ void App::renameEntry(int paneIdx, int viewIdx) {
         // rename restored name is meaningless in trash; rename the trash item + sidecar name
         good = false; err = "Restore the item first, then rename it.";
     }
-    if (good) { refreshPane(paneIdx); toast("Renamed"); }
-    else toast(err.empty() ? "Could not rename" : err);
+    if (good) { refreshPane(paneIdx); toast(tr("Renamed")); }
+    else toast(err.empty() ? tr("Could not rename") : err);
 }
 
 void App::toggleFavoriteFor(int paneIdx, int viewIdx) {
     Entry* e = entryAt(paneIdx, viewIdx);
     if (!e) return;
     Loc l = childLoc(panes_[paneIdx].loc, *e);
-    if (isFavorite(l)) { store_.removeFavorite(l); toast("Removed from Favorites"); }
-    else { store_.addFavorite(l); toast("Added to Favorites"); }
+    if (isFavorite(l)) { store_.removeFavorite(l); toast(tr("Removed from Favorites")); }
+    else { store_.addFavorite(l); toast(tr("Added to Favorites")); }
     store_.save();
 }
 void App::toggleFavoriteHere(int paneIdx) {
     const Loc& l = panes_[paneIdx].loc;
-    if (l.src == Src::Trash) { toast("Trash can't be favorited"); return; }
-    if (isFavorite(l)) { store_.removeFavorite(l); toast("Removed from Favorites"); }
-    else { store_.addFavorite(l); toast("Added to Favorites"); }
+    if (l.src == Src::Trash) { toast(tr("Trash can't be favorited")); return; }
+    if (isFavorite(l)) { store_.removeFavorite(l); toast(tr("Removed from Favorites")); }
+    else { store_.addFavorite(l); toast(tr("Added to Favorites")); }
     store_.save();
     rebuildSideRows();
 }
@@ -910,12 +912,12 @@ void App::processThumbQueue() {
 
 void App::launchNroEntry(const string& path) {
     NroMeta meta;
-    if (!nroParseMeta(path, meta)) { toast("Not a valid .nro file"); return; }
-    if (meta.is32bit) { toast("32-bit apps are not supported on S2"); return; }
+    if (!nroParseMeta(path, meta)) { toast(tr("Not a valid .nro file")); return; }
+    if (meta.is32bit) { toast(tr("32-bit apps are not supported on S2")); return; }
     persistPanes();
     store_.save();
     string err;
-    if (!nroLaunch(path, err)) { toast(err.empty() ? string("Could not launch app") : err); return; }
+    if (!nroLaunch(path, err)) { toast(err.empty() ? string(tr("Could not launch app")) : err); return; }
     // Exit cleanly: the resident hbloader loads the target app in our
     // place, and reloads Files (the default load) when it exits.
     quit_ = true;
@@ -929,8 +931,8 @@ void App::openAppEntry(int paneIdx, int viewIdx) {
     const Entry* e = entryAt(paneIdx, viewIdx);
     if (!e) return;
     Entry cur = *e;
-    if (extOf(cur.name) != "nro") { toast("Only .nro apps can be launched"); return; }
-    if (p.loc.src != Src::Local) { toast("Only local apps can be launched"); return; }
+    if (extOf(cur.name) != "nro") { toast(tr("Only .nro apps can be launched")); return; }
+    if (p.loc.src != Src::Local) { toast(tr("Only local apps can be launched")); return; }
     launchNroEntry(cur.path);
 }
 
@@ -940,7 +942,7 @@ void App::openArchiveEntry(int paneIdx, int viewIdx) {
     if (!e) return;
     Entry cur = *e;
     if (extOf(cur.name) == "zip") enqueueExtract(p.loc, cur);
-    else toast("Only ZIP archives can be extracted here");
+    else toast(tr("Only ZIP archives can be extracted here"));
 }
 
 void App::openTextEntry(int paneIdx, int viewIdx) {
@@ -953,7 +955,7 @@ void App::openEntry(int paneIdx, int viewIdx) {
     if (!e) return;
     Entry cur = *e;
     if (cur.dir) {
-        if (p.loc.src == Src::Trash) { toast("Restore this item to open it"); return; }
+        if (p.loc.src == Src::Trash) { toast(tr("Restore this item to open it")); return; }
         Loc target = childLoc(p.loc, cur);
         activePane_ = paneIdx;
         navigate(paneIdx, target);
@@ -973,31 +975,31 @@ void App::openContextMenu(int paneIdx, int viewIdx, float x, float y) {
         p.selected.insert(e->path);
         p.focusIdx = viewIdx;
         Loc el = childLoc(p.loc, *e);
-        items.push_back({e->dir ? "Open" : "Open", e->dir ? Icon::Folder : Icon::Eye, ActOpen, false, false});
+        items.push_back({e->dir ? tr("Open") : tr("Open"), e->dir ? Icon::Folder : Icon::Eye, ActOpen, false, false});
         items.push_back({isFavorite(el) ? "Remove from Favorites" : "Add to Favorites", Icon::Star, ActAddFavorite, false, false});
-        items.push_back({"Copy", Icon::File, ActCopy, false, false});
-        items.push_back({"Cut", Icon::File, ActCut, false, false});
-        items.push_back({"Duplicate", Icon::File, ActDuplicate, false, p.loc.src == Src::Trash});
+        items.push_back({tr("Copy"), Icon::File, ActCopy, false, false});
+        items.push_back({tr("Cut"), Icon::File, ActCut, false, false});
+        items.push_back({tr("Duplicate"), Icon::File, ActDuplicate, false, p.loc.src == Src::Trash});
         if (p.loc.src != Src::Trash)
-            items.push_back({"Rename", Icon::File, ActRename, false, false});
+            items.push_back({tr("Rename"), Icon::File, ActRename, false, false});
         if (p.loc.src == Src::Trash) {
-            items.push_back({"Restore", Icon::Up, ActRestore, false, false});
-            items.push_back({"Delete Permanently", Icon::Trash, ActDeleteForever, true, false});
+            items.push_back({tr("Restore"), Icon::Up, ActRestore, false, false});
+            items.push_back({tr("Delete Permanently"), Icon::Trash, ActDeleteForever, true, false});
         } else {
-            items.push_back({"Move to Trash", Icon::Trash, ActTrash, true, false});
+            items.push_back({tr("Move to Trash"), Icon::Trash, ActTrash, true, false});
         }
         if (e->kind == EntryKind::Archive) {
             bool isZip = extOf(e->name) == "zip";
-            items.push_back({isZip ? "Extract" : "Extract (ZIP only)", Icon::Archive, ActExtract, false, !isZip});
+            items.push_back({isZip ? tr("Extract") : tr("Extract (ZIP only)"), Icon::Archive, ActExtract, false, !isZip});
         }
-        items.push_back({"Get Info", Icon::Info, ActProperties, false, false});
+        items.push_back({tr("Get Info"), Icon::Info, ActProperties, false, false});
     } else {
-        items.push_back({"New Folder", Icon::FolderPlus, ActNewFolder, false, p.loc.src == Src::Trash});
-        items.push_back({"New Text File", Icon::File, ActNewText, false, p.loc.src != Src::Local});
-        items.push_back({"Paste", Icon::File, ActPaste, false, !clip_.valid});
-        items.push_back({"Select All", Icon::Check, ActSelectAll, false, false});
+        items.push_back({tr("New Folder"), Icon::FolderPlus, ActNewFolder, false, p.loc.src == Src::Trash});
+        items.push_back({tr("New Text File"), Icon::File, ActNewText, false, p.loc.src != Src::Local});
+        items.push_back({tr("Paste"), Icon::File, ActPaste, false, !clip_.valid});
+        items.push_back({tr("Select All"), Icon::Check, ActSelectAll, false, false});
         if (p.loc.src == Src::Trash)
-            items.push_back({"Empty Trash", Icon::Trash, ActEmptyTrash, true, p.entries.empty()});
+            items.push_back({tr("Empty Trash"), Icon::Trash, ActEmptyTrash, true, p.entries.empty()});
     }
     openMenu(x, y, items);
     // remember context target in payload (pane + view index encoded into payloadPane/view via title? use fields)
@@ -1012,12 +1014,12 @@ void App::doMenuAction(int action, int paneIdx, int viewIdx) {
         case ActAddFavorite: toggleFavoriteFor(paneIdx, viewIdx); break;
         case ActCopy: {
             clip_.src = p.loc; clip_.items = selectedEntries(paneIdx); clip_.cut = false; clip_.valid = !clip_.items.empty();
-            if (clip_.valid) toast(clip_.items.size() == 1 ? "Copied" : std::to_string(clip_.items.size()) + " items copied");
+            if (clip_.valid) toast(clip_.items.size() == 1 ? string(tr("Copied")) : trf("%d items copied", (int)clip_.items.size()));
             break;
         }
         case ActCut: {
             clip_.src = p.loc; clip_.items = selectedEntries(paneIdx); clip_.cut = true; clip_.valid = !clip_.items.empty();
-            if (clip_.valid) toast(clip_.items.size() == 1 ? "Cut" : std::to_string(clip_.items.size()) + " items cut");
+            if (clip_.valid) toast(clip_.items.size() == 1 ? string(tr("Cut")) : trf("%d items cut", (int)clip_.items.size()));
             break;
         }
         case ActPaste: pasteClipboard(paneIdx); break;
@@ -1035,7 +1037,7 @@ void App::doMenuAction(int action, int paneIdx, int viewIdx) {
                 else if (firstErr.empty()) firstErr = err;
             }
             refreshPane(paneIdx);
-            toast(okN == (int)sel.size() ? "Restored" : (firstErr.empty() ? string("Restore failed") : firstErr));
+            toast(okN == (int)sel.size() ? tr("Restored") : (firstErr.empty() ? string(tr("Restore failed")) : firstErr));
             break;
         }
         case ActProperties: openProperties(paneIdx, viewIdx); break;
@@ -1059,7 +1061,7 @@ void App::doMenuAction(int action, int paneIdx, int viewIdx) {
             int id = sheet_.payloadLoc.conn;
             auto& v = store_.settings.conns;
             v.erase(std::remove_if(v.begin(), v.end(), [&](const FtpConn& c) { return c.id == id; }), v.end());
-            store_.save(); rebuildSideRows(); toast("Connection deleted");
+            store_.save(); rebuildSideRows(); toast(tr("Connection deleted"));
             break;
         }
         default: break;

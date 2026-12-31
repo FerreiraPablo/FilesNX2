@@ -1,4 +1,5 @@
 #include "app.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -134,7 +135,7 @@ void App::rebuildSideRows() {
     };
     bool rail = sidebarXS_.x < 140 && sidebarXS_.x > 8;
 
-    head("Favorites");
+    head(tr("Favorites"));
     for (auto& enc : store_.settings.favorites) {
         Loc l; if (!locDecode(enc, l)) continue;
         std::string title;
@@ -143,7 +144,7 @@ void App::rebuildSideRows() {
         sideRows_.back().icon = iconForLocKind(l) == Icon::Folder && !enc.empty() && enc[0] == 'F' ? Icon::Globe : Icon::Star;
     }
     if (!rail) {
-        head("Recents");
+        head(tr("Recents"));
         int shown = 0;
         for (auto& enc : store_.settings.recents) {
             if (shown++ >= 5) break;
@@ -153,9 +154,9 @@ void App::rebuildSideRows() {
             row(Icon::Clock, locDisplayName(l, title), l);
         }
     }
-    head("Locations");
-    row(Icon::Home, "SD Card", effectiveHome());
-    head("Network");
+    head(tr("Locations"));
+    row(Icon::Home, tr("SD Card"), effectiveHome());
+    head(tr("Network"));
     for (auto& c : store_.settings.conns) {
         Loc l; l.src = Src::Ftp; l.conn = c.id; l.path = c.startPath.empty() ? "/" : c.startPath;
         row(Icon::Globe, c.title.empty() ? c.host : c.title, l);
@@ -164,20 +165,20 @@ void App::rebuildSideRows() {
         r.status = connBusyIds_.count(c.id) ? "busy" : "";
     }
     {
-        SideRow r; r.kind = SideRow::AddConn; r.icon = Icon::Plus; r.label = "Add Connection";
+        SideRow r; r.kind = SideRow::AddConn; r.icon = Icon::Plus; r.label = tr("Add Connection");
         Loc l; l.src = Src::Ftp; l.path = "/";
         r.loc = l;
         sideRows_.push_back(r);
     }
     // Trash pinned row (becomes bottom area via spacer in draw when not rail)
     {
-        SideRow r; r.kind = SideRow::TrashRow; r.icon = Icon::Trash; r.label = "Trash";
+        SideRow r; r.kind = SideRow::TrashRow; r.icon = Icon::Trash; r.label = tr("Trash");
         r.loc.src = Src::Trash; r.loc.path = "";
         r.active = panes_[activePane_].loc.src == Src::Trash;
         sideRows_.push_back(r);
     }
     {
-        SideRow r; r.kind = SideRow::SettingsRow; r.icon = Icon::Gear; r.label = "Settings";
+        SideRow r; r.kind = SideRow::SettingsRow; r.icon = Icon::Gear; r.label = tr("Settings");
         sideRows_.push_back(r);
     }
     // assign rects (full mode)
@@ -214,7 +215,7 @@ void App::activateSideRow(int idx) {
     }
     if (r.kind != SideRow::Nav) return;
     if (r.loc.src == Src::Ftp && store_.hasPin() && !store_.unlocked) {
-        toast("Unlock with your PIN first");
+        toast(tr("Unlock with your PIN first"));
         locked_ = true;
         return;
     }
@@ -236,7 +237,7 @@ std::vector<ToolbarBtn> App::buildToolbarButtons(float toolbarWidth) {
         x -= sp::s8;
     };
     Pane& ap = panes_[activePane_];
-    addRight("settings", Icon::Gear, "Settings", true);
+    addRight("settings", Icon::Gear, tr("Settings"), true);
     // jobs badge handled in draw via button rect lookup
     addRight("jobs", Icon::Download, "Transfers", true);
     bool hasSel = !ap.selected.empty();
@@ -255,7 +256,7 @@ std::vector<ToolbarBtn> App::buildToolbarButtons(float toolbarWidth) {
     addRight("newfolder", Icon::FolderPlus, "New Folder", ap.loc.src != Src::Trash);
     addRight("editpath", Icon::File, "Edit Path", ap.loc.src != Src::Trash);
     addRight("search", Icon::Search, "Search", true);
-    addRight("back", Icon::ChevronLeft, "Back", !ap.histBack.empty());
+    addRight("back", Icon::ChevronLeft, tr("Back"), !ap.histBack.empty());
     // select button lives at far right end of left group in toolbar draw (separate)
     return btns;
 }
@@ -284,7 +285,7 @@ void App::handleToolbarId(const std::string& id, int paneIdx) {
             if (panes_[i].entries.empty() && !panes_[i].loading) refreshPane(i);
         }
         persistPanes();
-        toast(n == 1 ? "Single pane" : n == 2 ? "Split — 2 panes" : "Split — 3 panes");
+        toast(n == 1 ? tr("Single pane") : n == 2 ? tr("Split — 2 panes") : tr("Split — 3 panes"));
         return;
     }
     if (id == "settings") {
@@ -308,7 +309,7 @@ void App::handleToolbarId(const std::string& id, int paneIdx) {
         p.sortMode = (p.sortMode + 1) % 4;
         rebuildView(p); persistPanes();
         const char* names[] = {"Name", "Date Modified", "Size", "Kind"};
-        toast(std::string("Sort by ") + names[p.sortMode]);
+        toast(trf("Sort by %s", tr(names[p.sortMode])));
         return;
     }
     if (id == "view") {
@@ -351,7 +352,7 @@ void App::handleHeaderId(const std::string& id, int paneIdx) {
         p.sortMode = (p.sortMode + 1) % 4;
         rebuildView(p); persistPanes();
         const char* names[] = {"Name", "Date Modified", "Size", "Kind"};
-        toast(std::string("Sort by ") + names[p.sortMode]);
+        toast(trf("Sort by %s", tr(names[p.sortMode])));
         return;
     }
     if (id == "favorite") { toggleFavoriteHere(paneIdx); return; }
@@ -361,7 +362,7 @@ void App::handleHeaderId(const std::string& id, int paneIdx) {
 
 void App::searchPathEdit(int paneIdx) {
     Pane& p = panes_[paneIdx];
-    if (p.loc.src == Src::Trash) { toast("Trash has no path to edit"); return; }
+    if (p.loc.src == Src::Trash) { toast(tr("Trash has no path to edit")); return; }
     std::string initial = p.loc.path;
     std::string out;
     bool ok = showSwkbd(initial, out, p.loc.src == Src::Ftp ? "Remote Path" : "Path", false, false, 512, 1);
@@ -383,7 +384,7 @@ void App::searchPathEdit(int paneIdx) {
                     }
                 }
             }
-        } else toast("That path doesn't exist");
+        } else toast(tr("That path doesn't exist"));
         return;
     }
     // FTP
@@ -557,11 +558,11 @@ void App::draw() {
         for (auto& j : snap) {
             if (j->done && !j->failed && !announced.count(j->id)) {
                 announced.insert(j->id);
-                toast(j->title + " — done");
+                toast(j->title + tr(" — done"));
                 for (int i = 0; i < splitCount_; i++) refreshPane(i);
             } else if (j->done && j->failed && !announced.count(j->id)) {
                 announced.insert(j->id);
-                toast(j->title + " failed: " + j->error);
+                toast(j->title + tr(" failed: ") + j->error);
                 for (int i = 0; i < splitCount_; i++) refreshPane(i);
             }
         }
@@ -639,7 +640,7 @@ void App::drawToolbar() {
         Pane& p = panes_[activePane_];
         float x = sp::s12 + 48 + 52 * 3 + sp::s12;
         float y = cy - 17;
-        const char* lbl = p.selecting ? "Done" : "Select";
+        const char* lbl = p.selecting ? tr("Done") : tr("Select");
         float w = rend_.measure(fw::semibold, type::label * textFactor_, lbl) + sp::s24;
         bool isSel = p.selecting;
         bool focSel = tbFocused("select");
@@ -783,7 +784,7 @@ void App::drawPane(int i) {
             pts.push_back({cx + cosf(a) * 18, cyy + sinf(a) * 18});
         }
         rend_.drawPolyline(pts, theme_.accent, 3);
-        rend_.drawText("Loading…", cx, cyy + 32, fw::medium, type::body * textFactor_, theme_.labelSecondary, 1);
+        rend_.drawText(tr("Loading…"), cx, cyy + 32, fw::medium, type::body * textFactor_, theme_.labelSecondary, 1);
     } else if (!p.loadErr.empty()) {
         float cx = x + w * 0.5f, cyy = cy0 + ch * 0.42f;
         rend_.drawIcon(Icon::Info, cx, cyy - 24, 40, theme_.labelTertiary);
@@ -814,22 +815,22 @@ void App::drawPane(int i) {
         float bw = 130, bh = 38;
         RectF br{cx - bw * 0.5f, ly + 12, bw, bh};
         rend_.drawRR(br.x, br.y, br.w, br.h, rad::pill, theme_.accent);
-        rend_.drawText("Retry", cx, br.y + bh * 0.5f - type::label * textFactor_ * 0.5f - 1,
+        rend_.drawText(tr("Retry"), cx, br.y + bh * 0.5f - type::label * textFactor_ * 0.5f - 1,
                        fw::semibold, type::label * textFactor_, Color(255,255,255), 1);
         headerBtns_.push_back({"retry", br, i});
     } else if (p.view.empty()) {
         float cx = x + w * 0.5f, cyy = cy0 + ch * 0.42f;
         rend_.drawIcon(Icon::Folder, cx, cyy - 20, 48, theme_.labelTertiary);
-        std::string msg = !p.search.empty() ? "No Results" : (p.loc.src == Src::Trash ? "Trash is Empty" : "No Items");
+        std::string msg = !p.search.empty() ? tr("No Results") : (p.loc.src == Src::Trash ? tr("Trash is Empty") : tr("No Items"));
         rend_.drawText(msg, cx, cyy + 18, fw::semibold, type::headline * textFactor_, theme_.label, 1);
-        std::string sub = !p.search.empty() ? ("Nothing matches \"" + p.search + "\"") :
-                          (p.loc.src == Src::Trash ? "Deleted items will appear here." : "This folder is empty.");
+        std::string sub = !p.search.empty() ? trf("Nothing matches \"%s\"", p.search.c_str()) :
+                          (p.loc.src == Src::Trash ? string(tr("Deleted items will appear here.")) : string(tr("This folder is empty.")));
         rend_.drawText(sub, cx, cyy + 46, fw::regular, type::body * textFactor_, theme_.labelSecondary, 1);
         if (!p.search.empty()) {
             float bw = 150;
             RectF br{cx - bw * 0.5f, cyy + 74, bw, 36};
             rend_.drawRR(br.x, br.y, br.w, br.h, rad::pill, theme_.panelAlt);
-            rend_.drawText("Clear Search", cx, br.y + 18 - type::label * textFactor_ * 0.5f - 1,
+            rend_.drawText(tr("Clear Search"), cx, br.y + 18 - type::label * textFactor_ * 0.5f - 1,
                            fw::semibold, type::label * textFactor_, theme_.accent, 1);
             headerBtns_.push_back({"clearsearch", br, i});
         }
@@ -967,10 +968,10 @@ void App::drawPathbar(int i, const RectF& r) {
         struct Seg { std::string text; Loc loc; };
         std::vector<Seg> segs;
         if (p.loc.src == Src::Trash) {
-            segs.push_back({"Trash", p.loc});
+            segs.push_back({tr("Trash"), p.loc});
         } else if (p.loc.src == Src::Ftp) {
             const FtpConn* c = store_.findConn(p.loc.conn);
-            std::string rootName = c ? (c->title.empty() ? c->host : c->title) : std::string("Network");
+            std::string rootName = c ? (c->title.empty() ? c->host : c->title) : std::string(tr("Network"));
             Loc root = p.loc; root.path = "/";
             segs.push_back({rootName, root});
             auto comps = pathComponents(p.loc.path);
@@ -981,7 +982,7 @@ void App::drawPathbar(int i, const RectF& r) {
                 segs.push_back({comp, l});
             }
         } else {
-            segs.push_back({"SD Card", Loc{Src::Local, -1, "sdmc:/"}});
+            segs.push_back({tr("SD Card"), Loc{Src::Local, -1, "sdmc:/"}});
             auto comps = pathComponents(p.loc.path);
             std::string acc = "sdmc:/";
             for (auto& comp : comps) {
@@ -1077,10 +1078,10 @@ void App::drawPathbar(int i, const RectF& r) {
         rend_.drawRR(rx, segY, sortW, 34, rad::pill, hovSort ? theme_.accentSoft : theme_.bgTertiary.withAlpha(170));
         float sfs = type::label * textFactor_;
         // Chevron affordance: tapping cycles the sort mode.
-        float tw2 = rend_.measure(fw::semibold, sfs, sortNames[p.sortMode]);
+        float tw2 = rend_.measure(fw::semibold, sfs, tr(sortNames[p.sortMode]));
         float tx2 = rx + (sortW - tw2 - 16) * 0.5f;
         rend_.drawIcon(Icon::ChevronDown, tx2 + 6, cy, 13, theme_.labelSecondary);
-        rend_.drawText(sortNames[p.sortMode], tx2 + 16, cy - sfs * 0.5f - 1, fw::semibold, sfs, theme_.label);
+        rend_.drawText(tr(sortNames[p.sortMode]), tx2 + 16, cy - sfs * 0.5f - 1, fw::semibold, sfs, theme_.label);
         hdrRing({rx, segY, sortW, 34}, "sort");
         headerBtns_.push_back({"sort", {rx, segY, sortW, 34}, i, true, true});
         rx += sortW + sp::s8;
@@ -1306,22 +1307,22 @@ void App::drawPromptBar() {
     struct Pr { std::string act, label; };
     std::vector<Pr> prompts;
     if (drag_.active) {
-        prompts = {{"drop", "Drop"}, {"cancel", "Cancel"}};
+        prompts = {{"drop", tr("Drop")}, {"cancel", tr("Cancel")}};
     } else if (zone_ == Zone::Sidebar) {
-        prompts = {{"open", "Open"}, {"nav", "Move"}, {"back", lastInput_ == LastInput::Pad ? "Back" : "Close"}};
+        prompts = {{"open", tr("Open")}, {"nav", tr("Move")}, {"back", lastInput_ == LastInput::Pad ? tr("Back") : tr("Close")}};
     } else if (zone_ == Zone::Toolbar || zone_ == Zone::Header) {
-        prompts = {{"nav", "Move"}, {"open", "Activate"}, {"back", "Back"}};
+        prompts = {{"nav", tr("Move")}, {"open", tr("Activate")}, {"back", tr("Back")}};
     } else if (zone_ == Zone::Divider) {
-        prompts = {{"nav", "Resize"}, {"back", "Done"}};
+        prompts = {{"nav", tr("Resize")}, {"back", tr("Done")}};
     } else {
         Pane& p = panes_[activePane_];
-        if (p.selecting) prompts = {{"select", "Select"}, {"menu", "Actions"}, {"back", "Done"}};
-        else prompts = {{"open", "Open"}, {"select", "Multi-select"}, {"menu", "Menu"}, {"back", "Back"}};
+        if (p.selecting) prompts = {{"select", tr("Select")}, {"menu", tr("Actions")}, {"back", tr("Done")}};
+        else prompts = {{"open", tr("Open")}, {"select", tr("Multi-select")}, {"menu", tr("Menu")}, {"back", tr("Back")}};
     }
     // Quit affordance (touch has no glyph mapping and is skipped; touch users
     // quit via Settings -> Quit Files).
     if (!drag_.active && zone_ != Zone::Divider)
-        prompts.push_back({"quit", dev == "kbm" ? "Ctrl+Q Quit" : "Quit"});
+        prompts.push_back({"quit", dev == "kbm" ? tr("Ctrl+Q Quit") : tr("Quit")});
     float x = sp::s16;
     float maxX = rend_.designW() - 320;
     for (auto& pr : prompts) {
@@ -1338,14 +1339,14 @@ void App::drawPromptBar() {
     char buf[160];
     std::string right;
     if (!p.selected.empty()) {
-        snprintf(buf, sizeof(buf), "%d selected · ", (int)p.selected.size());
+        snprintf(buf, sizeof(buf), tr("%d selected · "), (int)p.selected.size());
         right += buf;
     }
-    snprintf(buf, sizeof(buf), "%d items", (int)p.view.size());
+    snprintf(buf, sizeof(buf), tr("%d items"), (int)p.view.size());
     right += buf;
     if (p.loc.src == Src::Local) {
         long long fr = localFreeBytes(p.loc.path.empty() ? "sdmc:/" : p.loc.path);
-        if (fr >= 0) { right += " · "; right += formatSize(fr); right += " free"; }
+        if (fr >= 0) { right += " · "; right += formatSize(fr); right += tr(" free"); }
     }
     {
         char fb[32];
@@ -1467,9 +1468,9 @@ void App::drawLock() {
     float cx = W * 0.5f;
     rend_.drawIcon(Icon::Lock, cx, H * 0.5f - 210, 44, theme_.accent);
     float fs = type::title * textFactor_;
-    rend_.drawText("Enter PIN", cx, H * 0.5f - 160, fw::semibold, fs, theme_.label, 1);
+    rend_.drawText(tr("Enter PIN"), cx, H * 0.5f - 160, fw::semibold, fs, theme_.label, 1);
     float sub = type::body * textFactor_;
-    rend_.drawText("Unlock File Explorer to access saved FTP passwords", cx, H * 0.5f - 126,
+    rend_.drawText(tr("Unlock File Explorer to access saved FTP passwords"), cx, H * 0.5f - 126,
                    fw::regular, sub, theme_.labelSecondary, 1);
     // dots
     float dy = H * 0.5f - 84;
@@ -1497,7 +1498,7 @@ void App::drawLock() {
                 if (kc == 'C') lockPin_.clear();
                 else if (kc == 'D') {
                     if (store_.tryUnlock(lockPin_)) { locked_ = false; lockPin_.clear(); for (int i2 = 0; i2 < splitCount_; i2++) refreshPane(i2); }
-                    else { lockErr = "Wrong PIN"; lockPin_.clear(); }
+                    else { lockErr = tr("Wrong PIN"); lockPin_.clear(); }
                 } else if (lockPin_.size() < 8) { lockPin_ += kc; lockErr.clear(); }
                 break;
             }
@@ -1521,7 +1522,7 @@ void App::drawLock() {
         }
     }
     float hfs = type::caption * textFactor_;
-    rend_.drawText("PIN is stored hashed. Without it, saved passwords stay locked.", cx, y0 + 4 * (bh2 + gap) + 6,
+    rend_.drawText(tr("PIN is stored hashed. Without it, saved passwords stay locked."), cx, y0 + 4 * (bh2 + gap) + 6,
                    fw::regular, hfs, theme_.labelTertiary, 1);
 }
 

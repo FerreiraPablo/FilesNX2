@@ -1,4 +1,5 @@
 #include "fs.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -99,7 +100,7 @@ bool localIsDir(const string& path) {
 bool localList(const string& path, vector<Entry>& out, string& err) {
     out.clear();
     DIR* d = opendir(path.c_str());
-    if (!d) { err = string("Cannot open folder: ") + strerror(errno); return false; }
+    if (!d) { err = trf("Cannot open folder: %s", strerror(errno)); return false; }
     struct dirent* ent;
     while ((ent = readdir(d)) != nullptr) {
         string name = ent->d_name;
@@ -139,18 +140,18 @@ bool localStat(const string& path, Entry& out) {
 }
 bool localMkdir(const string& path, string& err) {
     if (mkdir(path.c_str(), 0777) == 0) return true;
-    if (errno == EEXIST) { err = "That folder already exists."; return false; }
-    err = string("Could not create folder: ") + strerror(errno);
+    if (errno == EEXIST) { err = tr("That folder already exists."); return false; }
+    err = trf("Could not create folder: %s", strerror(errno));
     return false;
 }
 bool localRename(const string& from, const string& to, string& err) {
     if (rename(from.c_str(), to.c_str()) == 0) return true;
-    err = string("Could not move: ") + strerror(errno);
+    err = trf("Could not move: %s", strerror(errno));
     return false;
 }
 static bool removeRec(const string& path, string& err) {
     struct stat st;
-    if (stat(path.c_str(), &st) != 0) { err = "Item not found."; return false; }
+    if (stat(path.c_str(), &st) != 0) { err = tr("Item not found."); return false; }
     if (S_ISDIR(st.st_mode)) {
         DIR* d = opendir(path.c_str());
         if (d) {
@@ -162,9 +163,9 @@ static bool removeRec(const string& path, string& err) {
             }
             closedir(d);
         }
-        if (rmdir(path.c_str()) != 0) { err = string("Could not delete folder: ") + strerror(errno); return false; }
+        if (rmdir(path.c_str()) != 0) { err = trf("Could not delete folder: %s", strerror(errno)); return false; }
     } else {
-        if (unlink(path.c_str()) != 0) { err = string("Could not delete: ") + strerror(errno); return false; }
+        if (unlink(path.c_str()) != 0) { err = trf("Could not delete: %s", strerror(errno)); return false; }
     }
     return true;
 }
@@ -194,8 +195,8 @@ static bool copyFile(const string& src, const string& dst, string& err, Progress
     char buf[65536]; size_t n;
     bool ok = true;
     while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
-        if (prog && prog->cancelled()) { ok = false; err = "Cancelled."; break; }
-        if (fwrite(buf, 1, n, out) != n) { ok = false; err = "Disk full or write error."; break; }
+        if (prog && prog->cancelled()) { ok = false; err = tr("Cancelled."); break; }
+        if (fwrite(buf, 1, n, out) != n) { ok = false; err = tr("Disk full or write error."); break; }
         if (prog) prog->doneBytes += (long long)n;
     }
     fclose(in); fclose(out);
@@ -204,13 +205,13 @@ static bool copyFile(const string& src, const string& dst, string& err, Progress
 }
 bool localCopyRecursive(const string& src, const string& dst, string& err, Progress* prog) {
     struct stat st;
-    if (stat(src.c_str(), &st) != 0) { err = "Source not found."; return false; }
+    if (stat(src.c_str(), &st) != 0) { err = tr("Source not found."); return false; }
     if (S_ISDIR(st.st_mode)) {
         if (mkdir(dst.c_str(), 0777) != 0 && errno != EEXIST) {
-            err = string("Could not create folder: ") + strerror(errno); return false;
+            err = trf("Could not create folder: %s", strerror(errno)); return false;
         }
         DIR* d = opendir(src.c_str());
-        if (!d) { err = "Cannot open source folder."; return false; }
+        if (!d) { err = tr("Cannot open source folder."); return false; }
         struct dirent* ent; bool ok = true;
         while ((ent = readdir(d)) != nullptr) {
             string n = ent->d_name;
@@ -320,7 +321,7 @@ static string trashUniqueName(const string& trashDir, const string& baseIn) {
 bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
     out.clear();
     DIR* d = opendir(trashDir.c_str());
-    if (!d) { err = "Trash is unavailable."; return false; }
+    if (!d) { err = tr("Trash is unavailable."); return false; }
     vector<string> names;
     struct dirent* ent;
     while ((ent = readdir(d)) != nullptr) {
@@ -400,7 +401,7 @@ bool trashMoveIn(const string& trashDir, const string& localPath, string& err) {
 bool trashRestore(const string& trashDir, const string& itemName, string& err) {
     TrashMetaInfo meta;
     if (!trashReadMeta(trashDir, itemName, meta) || meta.originalPath.empty()) {
-        err = "Restore info is missing for this item."; return false;
+        err = tr("Restore info is missing for this item."); return false;
     }
     string parent = dirNameOf(meta.originalPath);
     if (!parent.empty()) ensureDir(parent);
@@ -527,7 +528,7 @@ bool nroReadIcon(const string& path, const NroMeta& meta, vector<unsigned char>&
 bool nroLaunch(const string& path, string& err) {
 #ifdef __SWITCH__
     if (!envHasNextLoad()) {
-        err = "Launching apps needs the hbmenu loader environment";
+        err = tr("Launching apps needs the hbmenu loader environment");
         return false;
     }
     string p = path;
@@ -546,7 +547,7 @@ bool nroLaunch(const string& path, string& err) {
     return true;
 #else
     (void)path;
-    err = "Launching is only available on console";
+    err = tr("Launching is only available on console");
     return false;
 #endif
 }
@@ -583,7 +584,7 @@ static bool tcpConnectNb(const string& ip, int port, int timeoutMs, Progress* pr
 #endif
     sa.sin_family = AF_INET;
     sa.sin_port = htons((uint16_t)port);
-    if (inet_pton(AF_INET, ip.c_str(), &sa.sin_addr) != 1) { err = "Bad address: " + ip; close(fd); return false; }
+    if (inet_pton(AF_INET, ip.c_str(), &sa.sin_addr) != 1) { err = trf("Bad address: %s", ip.c_str()); close(fd); return false; }
     int flags = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     int crc = connect(fd, (sockaddr*)&sa, sizeof(sa));
@@ -593,7 +594,7 @@ static bool tcpConnectNb(const string& ip, int port, int timeoutMs, Progress* pr
         // handshake completes, which made every connect time out.
         int waited = 0;
         for (;;) {
-            if (prog && prog->cancelled()) { err = "Cancelled."; close(fd); return false; }
+            if (prog && prog->cancelled()) { err = tr("Cancelled."); close(fd); return false; }
             pollfd pfd{fd, POLLOUT, 0};
             int n = poll(&pfd, 1, 50);
             waited += 50;
@@ -617,7 +618,7 @@ static bool tcpConnectNb(const string& ip, int port, int timeoutMs, Progress* pr
                 close(fd);
                 return false;
             }
-            if (waited >= timeoutMs) { err = "Connection timed out."; close(fd); return false; }
+            if (waited >= timeoutMs) { err = tr("Connection timed out."); close(fd); return false; }
         }
     }
     fcntl(fd, F_SETFL, flags);
@@ -644,18 +645,18 @@ static void closeCtl(FtpCtl& c) {
 static bool ctlFill(FtpCtl& c, Progress* prog, string& err) {
     int waited = 0;
     while (waited < 30000) {
-        if (prog && prog->cancelled()) { err = "Cancelled."; return false; }
+        if (prog && prog->cancelled()) { err = tr("Cancelled."); return false; }
         char tmp[4096];
         ssize_t r = recv(c.fd, tmp, sizeof(tmp), 0);
         if (r > 0) { c.buf.append(tmp, (size_t)r); return true; }
-        if (r == 0) { err = "Server closed the connection."; return false; }
+        if (r == 0) { err = tr("Server closed the connection."); return false; }
         int e = errno;
         if (e == EINTR) continue;
         if (e == EAGAIN || e == EWOULDBLOCK) { waited += 250; continue; }
         err = string("recv failed: ") + strerror(e);
         return false;
     }
-    err = "Timed out waiting for server.";
+    err = tr("Timed out waiting for server.");
     return false;
 }
 
@@ -725,24 +726,24 @@ static string firstLineOf(const string& s) {
 }
 
 static bool ftpLogin(const FtpConn& conn, const string& pass, FtpCtl& c, string& err, Progress* prog) {
-    if (conn.ftps) { err = "FTPS is not available in this build."; return false; }
+    if (conn.ftps) { err = tr("FTPS is not available in this build."); return false; }
     networkInitOnce();
     std::string ip = conn.resolvedIp.empty() ? resolveHostIp(conn.host) : conn.resolvedIp;
-    if (ip.empty()) { err = "Could not resolve host: " + conn.host; return false; }
+    if (ip.empty()) { err = trf("Could not resolve host: %s", conn.host.c_str()); return false; }
     c.peerIp = ip;
     if (!tcpConnectNb(ip, conn.port, 15000, prog, c.fd, err)) return false;
     int code = 0;
     string reply;
     if (!readReply(c, code, reply, prog, err)) { closeCtl(c); return false; }
     { char b[64]; snprintf(b, sizeof(b), "ftp: greeting code=%d", code); bootLog(b); }
-    if (code != 220) { err = "Server greeting failed (" + std::to_string(code) + ")"; closeCtl(c); return false; }
+    if (code != 220) { err = trf("Server greeting failed (%d)", code); closeCtl(c); return false; }
     if (!sendCmd(c, "USER " + conn.user, code, reply, prog, err)) { closeCtl(c); return false; }
     if (code == 331) {
         if (!sendCmd(c, "PASS " + pass, code, reply, prog, err)) { closeCtl(c); return false; }
     }
     { char b[64]; snprintf(b, sizeof(b), "ftp: login code=%d", code); bootLog(b); }
     if (code != 230) {
-        err = "Login failed (" + std::to_string(code) + ") " + firstLineOf(reply);
+        err = trf("Login failed (%d) %s", code, firstLineOf(reply).c_str());
         closeCtl(c);
         return false;
     }
@@ -790,11 +791,11 @@ static bool beginData(FtpCtl& c, const FtpConn& conn, int& dataFd, int& listenFd
         }
         if (!got) {
             if (!sendCmd(c, "PASV", code, reply, prog, err)) return false;
-            if (code != 227) { err = "Passive mode refused (" + std::to_string(code) + ")"; return false; }
+            if (code != 227) { err = trf("Passive mode refused (%d)", code); return false; }
             int h1, h2, h3, h4, p1, p2;
             size_t o = reply.find('(');
             if (o == string::npos || sscanf(reply.c_str() + o + 1, "%d,%d,%d,%d,%d,%d", &h1, &h2, &h3, &h4, &p1, &p2) != 6) {
-                err = "Bad PASV reply.";
+                err = tr("Bad PASV reply.");
                 return false;
             }
             ip = std::to_string(h1) + "." + std::to_string(h2) + "." + std::to_string(h3) + "." + std::to_string(h4);
@@ -823,7 +824,7 @@ static bool beginData(FtpCtl& c, const FtpConn& conn, int& dataFd, int& listenFd
         return false;
     }
     socklen_t ll = sizeof(la);
-    if (getsockname(lfd, (sockaddr*)&la, &ll) != 0) { err = "getsockname failed"; close(lfd); return false; }
+    if (getsockname(lfd, (sockaddr*)&la, &ll) != 0) { err = tr("getsockname failed"); close(lfd); return false; }
     // Local address the server should call back: discover via a UDP
     // "connect" to the peer (sends nothing, just picks the egress iface).
     unsigned int hip = 0;
@@ -846,14 +847,14 @@ static bool beginData(FtpCtl& c, const FtpConn& conn, int& dataFd, int& listenFd
             close(ufd);
         }
     }
-    if (!hip) { err = "Active mode: no local address."; close(lfd); return false; }
+    if (!hip) { err = tr("Active mode: no local address."); close(lfd); return false; }
     unsigned int prt = (unsigned int)ntohs(la.sin_port);
     char cmd[96];
     snprintf(cmd, sizeof(cmd), "PORT %u,%u,%u,%u,%u,%u",
              (hip >> 24) & 255, (hip >> 16) & 255, (hip >> 8) & 255, hip & 255,
              (prt >> 8) & 255, prt & 255);
     if (!sendCmd(c, cmd, code, reply, prog, err) || code != 200) {
-        if (err.empty()) err = "PORT refused (" + std::to_string(code) + ")";
+        if (err.empty()) err = trf("PORT refused (%d)", code);
         close(lfd);
         return false;
     }
@@ -866,7 +867,7 @@ static bool acceptData(int listenFd, int& dataFd, Progress* prog, string& err) {
     fcntl(listenFd, F_SETFL, lflags | O_NONBLOCK);
     int waited = 0;
     while (waited < 30000) {
-        if (prog && prog->cancelled()) { err = "Cancelled."; return false; }
+        if (prog && prog->cancelled()) { err = tr("Cancelled."); return false; }
         dataFd = accept(listenFd, nullptr, nullptr);
         if (dataFd >= 0) {
             timeval tvRecv{0, 250000};
@@ -881,7 +882,7 @@ static bool acceptData(int listenFd, int& dataFd, Progress* prog, string& err) {
         err = string("accept failed: ") + strerror(e);
         return false;
     }
-    err = "Timed out waiting for data connection.";
+    err = tr("Timed out waiting for data connection.");
     return false;
 }
 
@@ -890,7 +891,7 @@ static bool recvDataAll(int fd, string* mem, FILE* file, Progress* prog, long lo
     long long doneBytes = 0;
     int idle = 0;
     for (;;) {
-        if (prog && prog->cancelled()) { err = "Cancelled."; return false; }
+        if (prog && prog->cancelled()) { err = tr("Cancelled."); return false; }
         ssize_t r = recv(fd, tmp, sizeof(tmp), 0);
         if (r > 0) {
             idle = 0;
@@ -909,7 +910,7 @@ static bool recvDataAll(int fd, string* mem, FILE* file, Progress* prog, long lo
         if (e == EINTR) continue;
         if (e == EAGAIN || e == EWOULDBLOCK) {
             idle += 250; // socket RCVTIMEO is 250ms
-            if (idle > 30000) { err = "Data connection timed out."; return false; }
+            if (idle > 30000) { err = tr("Data connection timed out."); return false; }
             continue;
         }
         err = string("recv failed: ") + strerror(e);
@@ -921,11 +922,11 @@ static bool sendDataFile(int fd, FILE* f, long long size, Progress* prog, string
     char tmp[16384];
     long long doneBytes = 0;
     for (;;) {
-        if (prog && prog->cancelled()) { err = "Cancelled."; return false; }
+        if (prog && prog->cancelled()) { err = tr("Cancelled."); return false; }
         size_t r = fread(tmp, 1, sizeof(tmp), f);
         if (r == 0) {
             if (feof(f)) break;
-            err = "Read failed.";
+            err = tr("Read failed.");
             return false;
         }
         size_t off = 0;
@@ -1134,7 +1135,7 @@ bool ftpDownload(const FtpConn& conn, const string& pass, const string& remotePa
     string dir = dirNameOf(localPath);
     if (!dir.empty()) ensureDir(dir);
     FILE* f = fopen(localPath.c_str(), "wb");
-    if (!f) { err = "Cannot create local file."; ftpQuit(c); return false; }
+    if (!f) { err = tr("Cannot create local file."); ftpQuit(c); return false; }
     long long total = -1;
     {
         int code = 0; string reply;
@@ -1167,7 +1168,7 @@ bool ftpUpload(const FtpConn& conn, const string& pass, const string& localPath,
     FtpCtl c;
     if (!ftpLogin(conn, pass, c, err, prog)) return false;
     FILE* f = fopen(localPath.c_str(), "rb");
-    if (!f) { err = "Cannot read local file."; ftpQuit(c); return false; }
+    if (!f) { err = tr("Cannot read local file."); ftpQuit(c); return false; }
     long long sz = fileSizeOf(localPath);
     int dfd = -1, lfd = -1;
     bool ok = beginData(c, conn, dfd, lfd, err, prog) &&
@@ -1239,7 +1240,7 @@ void JobRunner::loop() {
 static bool transferLocalToFtp(Job& job, const string& srcPath, const string& dstRemoteDir,
                                const FtpConn* conn, string& err, Progress& prog) {
     Entry st;
-    if (!localStat(srcPath, st)) { err = "Source not found."; return false; }
+    if (!localStat(srcPath, st)) { err = tr("Source not found."); return false; }
     string dstPath = joinPath(dstRemoteDir, st.name);
     if (!st.dir) {
         return ftpUpload(*conn, job.passDst, srcPath, dstPath, err, &prog);
@@ -1249,7 +1250,7 @@ static bool transferLocalToFtp(Job& job, const string& srcPath, const string& ds
     vector<Entry> items;
     if (!localList(srcPath, items, err)) return false;
     for (auto& ch : items) {
-        if (prog.cancelled()) { err = "Cancelled."; return false; }
+        if (prog.cancelled()) { err = tr("Cancelled."); return false; }
         if (!transferLocalToFtp(job, ch.path, dstPath, conn, err, prog)) return false;
     }
     return true;
@@ -1260,11 +1261,11 @@ static bool transferFtpToLocal(Job& job, const Entry& entry, const string& dstLo
     if (!entry.dir) {
         return ftpDownload(*conn, job.passSrc, entry.path, uniquePath(dstPath).empty() ? dstPath : dstPath, err, &prog);
     }
-    if (!ensureDir(dstPath)) { err = "Cannot create folder on SD."; return false; }
+    if (!ensureDir(dstPath)) { err = tr("Cannot create folder on SD."); return false; }
     vector<Entry> items;
     if (!ftpList(*conn, job.passSrc, entry.path, items, err)) return false;
     for (auto& ch : items) {
-        if (prog.cancelled()) { err = "Cancelled."; return false; }
+        if (prog.cancelled()) { err = tr("Cancelled."); return false; }
         if (!transferFtpToLocal(job, ch, dstPath, conn, err, prog)) return false;
     }
     return true;
@@ -1272,7 +1273,7 @@ static bool transferFtpToLocal(Job& job, const Entry& entry, const string& dstLo
 
 static bool extractZipFile(const string& zipPath, const string& destDir, Job& job, string& err) {
     unzFile uf = unzOpen(zipPath.c_str());
-    if (!uf) { err = "Could not open archive."; return false; }
+    if (!uf) { err = tr("Could not open archive."); return false; }
     ensureDir(destDir);
     long long total = 0;
     if (unzGoToFirstFile(uf) == UNZ_OK) {
@@ -1285,12 +1286,12 @@ static bool extractZipFile(const string& zipPath, const string& destDir, Job& jo
     long long done = 0;
     if (unzGoToFirstFile(uf) != UNZ_OK) {
         unzClose(uf);
-        err = "Archive is empty or invalid.";
+        err = tr("Archive is empty or invalid.");
         return false;
     }
     char fname[1024];
     do {
-        if (job.cancel) { err = "Cancelled."; unzClose(uf); return false; }
+        if (job.cancel) { err = tr("Cancelled."); unzClose(uf); return false; }
         unz_file_info info;
         if (unzGetCurrentFileInfo(uf, &info, fname, sizeof(fname), nullptr, 0, nullptr, 0) != UNZ_OK) continue;
         string name = fname;
@@ -1323,15 +1324,15 @@ static bool extractZipFile(const string& zipPath, const string& destDir, Job& jo
         if (!out) {
             unzCloseCurrentFile(uf);
             unzClose(uf);
-            err = "Could not write extracted file.";
+            err = tr("Could not write extracted file.");
             return false;
         }
         unsigned char buf[32768];
         bool okf = true;
         int nread = 0;
         while ((nread = unzReadCurrentFile(uf, buf, sizeof(buf))) > 0) {
-            if (job.cancel) { okf = false; err = "Cancelled."; break; }
-            if (fwrite(buf, 1, (size_t)nread, out) != (size_t)nread) { okf = false; err = "Disk full or write error."; break; }
+            if (job.cancel) { okf = false; err = tr("Cancelled."); break; }
+            if (fwrite(buf, 1, (size_t)nread, out) != (size_t)nread) { okf = false; err = tr("Disk full or write error."); break; }
             done += nread;
             job.pct = total > 0 ? (float)((double)done / (double)total) : -1.0f;
             job.status = "Extracting " + name;
@@ -1339,7 +1340,7 @@ static bool extractZipFile(const string& zipPath, const string& destDir, Job& jo
         fclose(out);
         unzCloseCurrentFile(uf);
         if (!okf) { unlink(outPath.c_str()); unzClose(uf); return false; }
-        if (nread < 0) { err = "Corrupt archive entry."; unzClose(uf); return false; }
+        if (nread < 0) { err = tr("Corrupt archive entry."); unzClose(uf); return false; }
     } while (unzGoToNextFile(uf) == UNZ_OK);
     unzClose(uf);
     return true;
@@ -1386,7 +1387,7 @@ void JobRunner::runJob(Job& job) {
         if (trashList(job.trashDir, items, err)) {
             int doneN = 0;
             for (auto& it : items) {
-                if (job.cancel) { ok = false; err = "Cancelled."; break; }
+                if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
                 string e2;
                 if (!trashDeleteItem(job.trashDir, it.path, e2)) { ok = false; if (err.empty()) err = e2; }
                 doneN++;
@@ -1394,14 +1395,14 @@ void JobRunner::runJob(Job& job) {
             }
         }
     } else if (job.kind == Job::DeleteItems) {
-        job.status = "Deleting…";
+        job.status = tr("Deleting…");
         if (job.srcLoc.src == Src::Ftp) {
             extern const FtpConn* jobResolveConn(int id);
             const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
             if (!conn) { ok = false; err = "Connection not found."; }
             else {
                 for (auto& it : job.items) {
-                    if (job.cancel) { ok = false; err = "Cancelled."; break; }
+                    if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
                     string e2;
                     if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { ok = false; err = e2; break; }
                 }
@@ -1410,7 +1411,7 @@ void JobRunner::runJob(Job& job) {
             return;
         }
         for (auto& it : job.items) {
-            if (job.cancel) { ok = false; err = "Cancelled."; break; }
+            if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
             string e2;
             if (job.srcLoc.src == Src::Local) {
                 if (job.toTrash) { if (!trashMoveIn(job.trashDir, it.path, e2)) { ok = false; err = e2; } }
@@ -1426,7 +1427,7 @@ void JobRunner::runJob(Job& job) {
         }
     } else {
         // Transfer
-        job.status = job.moveMode ? "Moving…" : "Copying…";
+        job.status = job.moveMode ? tr("Moving…") : tr("Copying…");
         // resolve conns via thread-local? conns passed through Loc conn ids resolved by UI into pass fields,
         // but we need FtpConn objects: apps embeds them in Job via globals set at enqueue — see runJobFtp below.
         // To keep fs.cpp self-contained we re-resolve through a UI-provided registry:
@@ -1442,7 +1443,7 @@ void JobRunner::runJob(Job& job) {
         prog.totalBytes = total;
         int idx = 0;
         for (auto& it : job.items) {
-            if (job.cancel) { ok = false; err = "Cancelled."; break; }
+            if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
             job.status = string(job.moveMode ? "Moving " : "Copying ") + it.name;
             string dstDir = job.dstLoc.path;
             string e2;
@@ -1507,7 +1508,7 @@ bool ftpDeleteViaJob(Job& job, string& err) {
     const FtpConn* conn = jobResolveConn(job.srcLoc.conn);
     if (!conn) { err = "Connection not found."; return false; }
     for (auto& it : job.items) {
-        if (job.cancel) { err = "Cancelled."; return false; }
+        if (job.cancel) { err = tr("Cancelled."); return false; }
         string e2;
         if (!ftpDeleteRecursive(*conn, job.passSrc, it, e2)) { err = e2; return false; }
     }

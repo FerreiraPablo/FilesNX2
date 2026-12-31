@@ -627,6 +627,7 @@ void Store::load() {
     s.showNroTitles = getB("showNroTitles", false);
     s.showGridSize = getB("showGridSize", true);
     s.openDoubleTap = getB("openDoubleTap", true);
+    s.language = getI("language", 0);
     s.splitCount = getI("splitCount", 1);
     s.pinSaltHex = getS("pinSaltHex");
     s.pinHashHex = getS("pinHashHex");
@@ -670,7 +671,7 @@ void Store::save() {
     auto putS = [&](const char* k, const string& v) { Json e; e.type = Json::Str; e.s = v; j.obj.push_back({k, e}); };
     auto putF = [&](const char* k, double v) { Json e; e.type = Json::Num; e.n = v; j.obj.push_back({k, e}); };
     putI("themeMode", s.themeMode); putI("accent", s.accent); putI("textScale", s.textScale);
-    putB("reduceMotion", s.reduceMotion); putB("showHidden", s.showHidden); putB("showNroTitles", s.showNroTitles); putB("showGridSize", s.showGridSize); putB("openDoubleTap", s.openDoubleTap); putI("splitCount", s.splitCount);
+    putB("reduceMotion", s.reduceMotion); putB("showHidden", s.showHidden); putB("showNroTitles", s.showNroTitles); putB("showGridSize", s.showGridSize); putB("openDoubleTap", s.openDoubleTap); putI("language", s.language); putI("splitCount", s.splitCount);
     putS("pinSaltHex", s.pinSaltHex); putS("pinHashHex", s.pinHashHex);
     putF("divider1", s.divider1); putF("divider2", s.divider2);
     j.obj.push_back({"favorites", strArr(s.favorites)});

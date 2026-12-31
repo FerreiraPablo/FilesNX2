@@ -121,6 +121,7 @@ struct Settings {
     bool showNroTitles = false; // show .nro nacp titles instead of filenames (default: filenames)
     bool showGridSize = true;   // show file size under the name in grid view
     bool openDoubleTap = true;  // touch: double-tap opens items (single tap selects)
+    int language = 0;           // 0 en, 1 es, 2 fr, 3 pt (see i18n.h Lang)
     int splitCount = 1;
     string pinSaltHex;          // empty = no PIN
     string pinHashHex;          // sha256(salt || pin) hex

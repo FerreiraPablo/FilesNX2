@@ -1,5 +1,6 @@
 #include "app.h"
 #include "audio.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -458,7 +459,7 @@ void App::pointerDown(float x, float y, bool touch, int id, int button) {
                         }
                     }
                 }
-                toast(any ? "Restored" : "Undo is no longer available");
+                toast(any ? fx::tr("Restored") : fx::tr("Undo is no longer available"));
                 refreshPane(activePane_);
             }
             return;
@@ -1192,12 +1193,12 @@ void App::pollPad(float dt) {
         if (down & HidNpadButton_Up) {
             player_.volume = std::min(1.0f, player_.volume + 0.1f);
             audioSetVolume(player_.volume);
-            toast("Volume " + std::to_string((int)(player_.volume * 100)) + "%");
+            toast(trf("Volume %d%%", (int)(player_.volume * 100)));
         }
         if (down & HidNpadButton_Down) {
             player_.volume = std::max(0.0f, player_.volume - 0.1f);
             audioSetVolume(player_.volume);
-            toast("Volume " + std::to_string((int)(player_.volume * 100)) + "%");
+            toast(trf("Volume %d%%", (int)(player_.volume * 100)));
         }
         if (std::abs(lst.x) > 6000) {
             player_.stickSeekAcc += lst.x / 32767.0f * 30.0f * dt;
@@ -1291,7 +1292,7 @@ void App::pollPad(float dt) {
                 drag_.hoverPane = activePane_;
                 drag_.hoverViewIdx = p.focusIdx;
                 drag_.hoverSince = timeSec_;
-                toast("Grabbed — move focus, press A to drop, B to cancel");
+                toast(tr("Grabbed — move focus, press A to drop, B to cancel"));
             }
         }
     } else {
@@ -1392,7 +1393,7 @@ void App::padAction(uint64_t down, float dt) {
             dropDrag();
             return;
         }
-        if (down & HidNpadButton_B) { cancelDrag(); toast("Drag cancelled"); return; }
+        if (down & HidNpadButton_B) { cancelDrag(); toast(tr("Drag cancelled")); return; }
         return;
     }
 
@@ -1496,7 +1497,7 @@ void App::padAction(uint64_t down, float dt) {
         p.sortMode = (p.sortMode + 1) % 4;
         rebuildView(p);
         const char* names[] = {"Name", "Date", "Size", "Kind"};
-        toast(string("Sorted by ") + names[p.sortMode]);
+        toast(trf("Sorted by %s", tr(names[p.sortMode])));
         persistPanes();
     }
     if (down & HidNpadButton_ZL) {

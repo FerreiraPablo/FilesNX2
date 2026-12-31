@@ -1,4 +1,5 @@
 #include "app.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -31,7 +32,7 @@ static std::vector<VBtn> viewerButtons(float W) {
     return b;
 }
 static const char* aspectName(int i) {
-    switch (i) { case 1: return "1:1"; case 2: return "4:3"; case 3: return "3:2"; case 4: return "16:9"; default: return "Free"; }
+    switch (i) { case 1: return "1:1"; case 2: return "4:3"; case 3: return "3:2"; case 4: return "16:9"; default: return tr("Free"); }
 }
 static float aspectRatio(int i) { // w/h
     switch (i) { case 1: return 1.0f; case 2: return 4.0f/3.0f; case 3: return 3.0f/2.0f; case 4: return 16.0f/9.0f; default: return 0; }
@@ -55,28 +56,28 @@ void App::openViewer(int paneIdx, int viewIdx) {
         viewer_.localPath = e->path;
         viewer_.isTemp = false;
         if (!loadViewerPixels(e->path)) {
-            toast("Could not open image");
+            toast(tr("Could not open image"));
             return;
         }
     } else if (p.loc.src == Src::Ftp) {
         const FtpConn* c = store_.findConn(p.loc.conn);
-        if (!c) { toast("Connection not found"); return; }
+        if (!c) { toast(tr("Connection not found")); return; }
         ensureDir(store_.cacheDir());
         std::string safe;
         for (char ch : e->name) safe += (isalnum((unsigned char)ch) || ch == '.' || ch == '_' || ch == '-') ? ch : '_';
         std::string tmp = store_.cacheDir() + "view_" + safe;
         string err;
         Progress prog;
-        toast("Downloading preview…");
+        toast(tr("Downloading preview…"));
         if (!ftpDownload(*c, store_.decryptPass(*c), e->path, tmp, err, &prog)) {
-            toast(err.empty() ? "Download failed" : err);
+            toast(err.empty() ? tr("Download failed") : err);
             return;
         }
         viewer_.localPath = tmp;
         viewer_.isTemp = true;
-        if (!loadViewerPixels(tmp)) { toast("Could not decode image"); unlink(tmp.c_str()); return; }
+        if (!loadViewerPixels(tmp)) { toast(tr("Could not decode image")); unlink(tmp.c_str()); return; }
     } else {
-        toast("Open restored images from Trash");
+        toast(tr("Open restored images from Trash"));
         return;
     }
     viewer_.open = true;
@@ -150,7 +151,7 @@ void App::viewerRotate(int steps) {
     viewer_.zoomT = 1; viewer_.panXT = viewer_.panYT = 0;
     viewer_.cropX = 0.18f; viewer_.cropY = 0.18f; viewer_.cropW = 0.64f; viewer_.cropH = 0.64f;
     rebuildViewerTex();
-    toast("Rotated");
+    toast(tr("Rotated"));
 }
 
 void App::viewerApplyCrop() {
@@ -247,9 +248,9 @@ bool App::viewerSave(bool asCopy) {
         else if (asCopy) { viewer_.entry.name = baseNameOf(dstRemote); viewer_.entry.path = dstRemote; }
     }
     unlink(tmpEnc.c_str());
-    if (!ok && viewer_.saveErr.empty()) viewer_.saveErr = "Save failed";
+    if (!ok && viewer_.saveErr.empty()) viewer_.saveErr = tr("Save failed");
     if (ok) {
-        toast(asCopy ? "Saved a copy" : "Saved");
+        toast(asCopy ? tr("Saved a copy") : tr("Saved"));
         // refresh source pane listing
         int pi = 0;
         for (int i = 0; i < splitCount_; i++) if (panes_[i].loc == viewer_.srcLoc) pi = i;
@@ -373,10 +374,10 @@ void App::drawViewer() {
         if (id == "close") ic = Icon::X;
         else if (id == "rotL") ic = Icon::RotateLeft;
         else if (id == "rotR") ic = Icon::RotateRight;
-        else if (id == "crop") { label = "Crop"; active = viewer_.cropMode; }
+        else if (id == "crop") { label = tr("Crop"); active = viewer_.cropMode; }
         else if (id == "aspect") label = aspectName(viewer_.aspectIdx);
-        else if (id == "saveas") label = "Save As";
-        else if (id == "save") label = "Save";
+        else if (id == "saveas") label = tr("Save As");
+        else if (id == "save") label = tr("Save");
         rend_.drawRR(r.x, r.y, r.w, r.h, rad::pill, active ? theme_.accent : Color(255,255,255,26));
         if (!label.empty()) {
             float fs = type::label * textFactor_;
@@ -407,8 +408,8 @@ void App::drawViewer() {
     std::string dev = lastInput_ == LastInput::Pad ? "s2" : lastInput_ == LastInput::Touch ? "touch" : "kbm";
     struct Pr { const char* act; const char* label; };
     std::vector<Pr> prs = viewer_.cropMode
-        ? std::vector<Pr>{{"nav", "Drag handles"}, {"in", "Aspect"}, {"back", "Cancel crop"}, {"open", "Save"}}
-        : std::vector<Pr>{{"rotateL", "Rotate"}, {"rotateR", "Rotate"}, {"in", "Zoom"}, {"select", "Crop"}, {"back", "Close"}};
+        ? std::vector<Pr>{{"nav", tr("Drag handles")}, {"in", tr("Aspect")}, {"back", tr("Cancel crop")}, {"open", tr("Save")}}
+        : std::vector<Pr>{{"rotateL", tr("Rotate")}, {"rotateR", tr("Rotate")}, {"in", tr("Zoom")}, {"select", tr("Crop")}, {"back", tr("Close")}};
     float x = sp::s16;
     float cy2 = y0 + lay::promptBarH * 0.5f;
     // prompt bar text in viewer is white-ish; drawPromptItem uses theme colours — acceptable on dark bar in dark theme;
@@ -465,7 +466,7 @@ void App::viewerPointer(int kind, float x, float y) {
                         viewer_.cropY = std::max(0.0f, std::min(1.0f - viewer_.cropH, cym - viewer_.cropH * 0.5f));
                         (void)imgR;
                     }
-                    toast(std::string("Aspect: ") + aspectName(viewer_.aspectIdx));
+                    toast(trf("Aspect: %s", aspectName(viewer_.aspectIdx)));
                 }
                 else if (id == "save") viewerSave(false);
                 else if (id == "saveas") viewerSave(true);

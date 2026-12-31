@@ -1,4 +1,5 @@
 #include "app.h"
+#include "i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -132,9 +133,9 @@ void App::openTextViewer(int paneIdx, int viewIdx) {
     if (p.loc.src == Src::Trash) { openProperties(paneIdx, viewIdx); return; }
     Entry cur = *e;
     std::string localPath; bool isTemp = false; std::string content; std::string err;
-    toast("Opening…");
+    toast(tr("Opening…"));
     if (!readLocalOrFtp(*this, p.loc, cur, store_, localPath, isTemp, content, err)) {
-        toast(err.empty() ? "Could not open file" : err);
+        toast(err.empty() ? tr("Could not open file") : err);
         return;
     }
     const size_t CAP = 4u * 1024 * 1024;
@@ -542,7 +543,7 @@ void App::drawTextViewer() {
     rend_.drawRect(0, H - 44, W, 1, theme_.separator);
     std::string dev = lastInput_ == LastInput::Pad ? "s2" : lastInput_ == LastInput::Touch ? "touch" : "kbm";
     struct Pr { const char* act; const char* label; };
-    Pr prs[3] = {{"back", "Close"}, {"nav", "Scroll"}, {"select", "Text size"}};
+    Pr prs[3] = {{"back", tr("Close")}, {"nav", tr("Scroll")}, {"select", tr("Text size")}};
     (void)prs;
     float x = sp::s16;
     float adv = 0;
@@ -551,8 +552,8 @@ void App::drawTextViewer() {
         if (!asset.empty()) drawPromptItem(x, H - 22, dev, asset, label, adv);
         x = adv > 0 ? adv : x + 120;
     };
-    hint("back", "Close");
-    hint("nav", "Scroll");
+    hint("back", tr("Close"));
+    hint("nav", tr("Scroll"));
     hint("select", "Text size (ZL/ZR)");
     (void)dev;
     float fa = std::max(0.0f, std::min(1.0f, text_.anim.x));
@@ -632,9 +633,9 @@ void App::openJsonEditor(int paneIdx, int viewIdx) {
     if (p.loc.src == Src::Trash) { openProperties(paneIdx, viewIdx); return; }
     Entry cur = *e;
     std::string localPath; bool isTemp = false; std::string content; std::string err;
-    toast("Opening…");
+    toast(tr("Opening…"));
     if (!readLocalOrFtp(*this, p.loc, cur, store_, localPath, isTemp, content, err)) {
-        toast(err.empty() ? "Could not open file" : err);
+        toast(err.empty() ? tr("Could not open file") : err);
         return;
     }
     Json parsed = jsonParse(content);
@@ -643,7 +644,7 @@ void App::openJsonEditor(int paneIdx, int viewIdx) {
         std::string trimmed = trim(content);
         if (trimmed != "null") {
             if (isTemp) unlink(localPath.c_str());
-            toast("Invalid JSON");
+            toast(tr("Invalid JSON"));
             return;
         }
     }
@@ -685,7 +686,7 @@ void App::requestCloseJson() {
     if (json_.closing) return;
     if (sheet_.kind != SheetNone) return;
     if (json_.dirty) {
-        openConfirm("Discard Changes?", "This JSON file has unsaved changes. Discard them?",
+        openConfirm(tr("Discard Changes?"), tr("This JSON file has unsaved changes. Discard them?"),
                     "Discard", true, 9103, json_.loc, {}, activePane_);
     } else {
         closeJsonEditor(true);
@@ -707,7 +708,7 @@ static std::string jsonValueText(const Json& v) {
             if (v.n == (long long)v.n) return std::to_string((long long)v.n);
             char buf[32]; snprintf(buf, sizeof(buf), "%g", v.n); return buf;
         }
-        case Json::Bool: return v.b ? "true" : "false";
+        case Json::Bool: return v.b ? tr("true") : tr("false");
         case Json::Obj: return "{ " + std::to_string(v.obj.size()) + " }";
         case Json::Arr: return "[ " + std::to_string(v.arr.size()) + " ]";
         default: return "null";
@@ -732,7 +733,7 @@ void App::jsonActivateRow(int rowIdx) {
     }
     if (node->type == Json::Str) {
         std::string out;
-        if (showSwkbd(node->s, out, row.key.empty() ? "Value" : row.key, false, false, 1024, 0)) {
+        if (showSwkbd(node->s, out, row.key.empty() ? tr("Value") : row.key, false, false, 1024, 0)) {
             node->s = out;
             json_.dirty = true;
             buildJsonRows();
@@ -742,7 +743,7 @@ void App::jsonActivateRow(int rowIdx) {
     if (node->type == Json::Num) {
         std::string init = jsonValueText(*node);
         std::string out;
-        if (showSwkbd(init, out, row.key.empty() ? "Value" : row.key, false, false, 64, 1)) {
+        if (showSwkbd(init, out, row.key.empty() ? tr("Value") : row.key, false, false, 64, 1)) {
             char* endp = nullptr;
             double v = strtod(out.c_str(), &endp);
             if (endp && *endp == '\0') {
@@ -750,7 +751,7 @@ void App::jsonActivateRow(int rowIdx) {
                 json_.dirty = true;
                 buildJsonRows();
             } else {
-                toast("Not a valid number");
+                toast(tr("Not a valid number"));
             }
         }
         return;
@@ -771,9 +772,9 @@ void App::jsonSave() {
     }
     if (ok) {
         json_.dirty = false;
-        toast("Saved");
+        toast(tr("Saved"));
     } else {
-        toast(err.empty() ? "Save failed" : err);
+        toast(err.empty() ? tr("Save failed") : err);
     }
 }
 void App::drawJsonEditor() {
@@ -793,7 +794,7 @@ void App::drawJsonEditor() {
         Color bgc = json_.dirty ? theme_.accent : theme_.bgTertiary;
         rend_.drawRR(json_.saveRect.x, json_.saveRect.y, bw, bh, rad::pill, bgc);
         float fs2 = type::label * textFactor_;
-        rend_.drawText("Save", W - 12 - bw * 0.5f, 9 + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2,
+        rend_.drawText(tr("Save"), W - 12 - bw * 0.5f, 9 + bh * 0.5f - fs2 * 0.5f - 1, fw::semibold, fs2,
                        json_.dirty ? Color(255,255,255) : theme_.labelSecondary, 1);
     }
     float bodyY0 = 56, bodyY1 = H - 44;
@@ -824,7 +825,7 @@ void App::drawJsonEditor() {
                 float bw = 76, bh = 26;
                 float by = y + (rowH - bh) * 0.5f;
                 rend_.drawRR(x, by, bw, bh, rad::pill, node->b ? theme_.accent : theme_.bgTertiary);
-                rend_.drawText(node->b ? "true" : "false", x + bw * 0.5f, by + bh * 0.5f - kfs * 0.5f - 1,
+                rend_.drawText(node->b ? tr("true") : tr("false"), x + bw * 0.5f, by + bh * 0.5f - kfs * 0.5f - 1,
                                fw::semibold, kfs, node->b ? Color(255,255,255) : theme_.labelSecondary, 1);
             } else {
                 Color vc = theme_.label;
@@ -860,7 +861,7 @@ void App::drawJsonEditor() {
 // ================= extract =================
 void App::enqueueExtract(const Loc& src, const Entry& entry) {
     if (extOf(entry.name) != "zip") {
-        toast("Only ZIP archives can be extracted");
+        toast(tr("Only ZIP archives can be extracted"));
         return;
     }
     auto job = std::make_shared<Job>();
