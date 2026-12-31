@@ -85,13 +85,22 @@ Test fixtures can be regenerated with `tools/gen_fixtures.py`
 
 ## Layout
 
-- `source/` — app code, split by area: `app/` (lifecycle + viewer
-  states), `core/` (store/settings/theme/i18n), `platform/` (local fs,
-  FTP client behind the `connection.h` provider contract, jobs),
-  `render/` (CPU renderer), `ui/` (screens, input, and one module per
-  file handler — `viewer_image`/`viewer_text`/`viewer_markdown`/
-  `viewer_audio`/`editor_json`), `media/` (audio engine/decoders),
-  `formats/` (format-handler registry, `.nro`, archive extraction)
+- `source/` — hierarchical by category; namespaces mirror directories
+  for category-owned contracts (cross-cutting `App`/`Renderer`/`Store`/
+  `Theme` stay in root `fx::`):
+  - `app/` — lifecycle/composition root + viewer/editor states
+  - `core/` — shared foundation: types, store/settings, JSON, paths,
+    theme, i18n
+  - `platform/` — local fs + trash, background jobs, and `connections/`
+    (provider contract in `connection.h`, FTP client + provider)
+  - `render/` — CPU renderer
+  - `ui/browser/` — main window (layout, sidebar, toolbar, panes, chrome)
+  - `ui/input/` — pointer/touch/mouse, pad, keyboard events, drag & drop
+  - `ui/sheets/` — modal sheets (confirm, menu, FTP form, settings, …)
+  - `ui/viewers/` — file-handler components (image editor, text/Markdown
+    reader, audio player, JSON editor)
+  - `media/` — audio engine/decoders
+  - `formats/` — format-handler registry, `.nro`, archive extraction
 - `romfs/assets/` — Inter fonts, Kenney input prompts & cursors,
   generated glyph icons (`tools/gen_icons.py`), desktop-style file
   icons (`romfs/assets/fileicons/`, extracted desktop-style set)
