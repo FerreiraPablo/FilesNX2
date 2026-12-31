@@ -5,11 +5,18 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-file(GLOB SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/source/*.cpp)
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/source/*.cpp)
 add_executable(FileExplorerPremium ${SOURCES})
 
 target_include_directories(FileExplorerPremium PRIVATE
     ${CMAKE_SOURCE_DIR}/source
+    ${CMAKE_SOURCE_DIR}/source/app
+    ${CMAKE_SOURCE_DIR}/source/core
+    ${CMAKE_SOURCE_DIR}/source/platform
+    ${CMAKE_SOURCE_DIR}/source/render
+    ${CMAKE_SOURCE_DIR}/source/ui
+    ${CMAKE_SOURCE_DIR}/source/media
+    ${CMAKE_SOURCE_DIR}/source/formats
     ${CMAKE_SOURCE_DIR}/third_party
     ${DEVKITPRO}/portlibs/switch/include
     ${DEVKITPRO}/portlibs/switch/include/SDL2
