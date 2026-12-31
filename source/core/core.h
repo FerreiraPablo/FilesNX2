@@ -116,7 +116,7 @@ struct FtpConn {
 struct Settings {
     int themeMode = 0;          // 0 auto, 1 light, 2 dark
     int accent = 0;
-    int textScale = 1;          // 0 S, 1 M, 2 L, 3 XL
+    int textScale = 3;          // 0 S, 1 M, 2 L, 3 XL (default XL on first launch)
     bool reduceMotion = false;
     bool showHidden = false;
     bool showNroTitles = false; // show .nro nacp titles instead of filenames (default: filenames)

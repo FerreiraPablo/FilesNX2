@@ -123,7 +123,7 @@ void Store::load() {
     auto getS = [&](const char* k) { auto* v = j.find(k); return v ? v->asStr() : string(); };
     s.themeMode = getI("themeMode", 0);
     s.accent = getI("accent", 0);
-    s.textScale = getI("textScale", 1);
+    s.textScale = getI("textScale", 3);
     s.reduceMotion = getB("reduceMotion", false);
     s.showHidden = getB("showHidden", false);
     s.showNroTitles = getB("showNroTitles", false);
