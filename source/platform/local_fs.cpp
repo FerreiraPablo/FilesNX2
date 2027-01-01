@@ -73,18 +73,27 @@ bool localRename(const string& from, const string& to, string& err) {
 // Idempotent iterative deletion. Full-path recursion fails ENAMETOOLONG
 // partway down deep trees (e.g. self-nested folders in Trash) and deletes
 // nothing; chdir-relative recursion proved unreliable on this stack. So:
-// explicit post-order stack over full paths, renaming any directory whose
-// path would exceed ~180 chars to a short sibling name (~0, ~1, ...) before
-// descending — paths stay bounded at any depth without cwd tricks.
+// explicit post-order stack over full paths, renaming any component whose
+// path would exceed ~100 chars to a short sibling name (~0, ~1, ...) before
+// descending — paths stay bounded at any depth without cwd tricks. (Long
+// paths >~200 chars fault the FS layer outright on this stack, hence the
+// conservative threshold; verified against the self-nested Trash trees.)
 // An already-gone item is success: listings can be stale and jobs/listings
 // run on different threads.
 static bool removeTreeDeep(const string& topPath, string& err) {
+    bootLog(("delete: start " + topPath).c_str());
     struct Frame { string path; bool expanded; };
     vector<Frame> stack;
     stack.push_back({topPath, false});
+    long long opCount = 0;
     while (!stack.empty()) {
         Frame fr = stack.back();
         stack.pop_back();
+        if (++opCount % 500 == 0) {
+            char buf[512];
+            snprintf(buf, sizeof(buf), "delete: ...%lld ops at %s", opCount, fr.path.c_str());
+            bootLog(buf);
+        }
         struct stat st;
         if (!fr.expanded) {
             if (stat(fr.path.c_str(), &st) != 0) {
@@ -128,14 +137,15 @@ static bool removeTreeDeep(const string& topPath, string& err) {
                 // itself (EIO/ENAMETOOLONG from the FS layer), so the rename
                 // must not depend on stat succeeding. Renaming files too is
                 // harmless here — everything in this tree is being deleted.
-                if (child.size() > 180) {
+                if (child.size() > 100) {
                     string shortName;
                     for (int i = 0;; i++) {
                         shortName = "~" + std::to_string(i);
                         if (!fileExists(fr.path + "/" + shortName)) break;
                     }
                     string renamed = fr.path + "/" + shortName;
-                    if (rename(child.c_str(), renamed.c_str()) == 0) child = renamed;
+                    if (renamed.size() < child.size() && rename(child.c_str(), renamed.c_str()) == 0)
+                        child = renamed;
                 }
                 stack.push_back({child, false});
             }
