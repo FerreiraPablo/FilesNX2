@@ -233,17 +233,12 @@ void JobRunner::runJob(Job& job) {
     bool ok = true;
     if (job.kind == Job::EmptyTrash) {
         job.status = "Emptying Trash…";
-        vector<Entry> items;
-        if (trashList(job.trashDir, items, err)) {
-            int doneN = 0;
-            for (auto& it : items) {
-                if (job.cancel) { ok = false; err = tr("Cancelled."); break; }
-                string e2;
-                if (!trashDeleteItem(job.trashDir, it.path, e2)) { ok = false; if (err.empty()) err = e2; }
-                doneN++;
-                job.pct = items.empty() ? 1.0f : (float)doneN / (float)items.size();
-            }
-        }
+        // One serialized list+delete under the trash mutex (no listing can
+        // rename items mid-delete and leave orphans behind).
+        ok = trashEmptyAll(job.trashDir, err, [&](int doneN, int total) {
+            job.pct = total > 0 ? (float)doneN / (float)total : 1.0f;
+            return !job.cancel;
+        });
     } else if (job.kind == Job::DeleteItems) {
         job.status = tr("Deleting…");
         if (job.srcLoc.src == Src::Remote) {

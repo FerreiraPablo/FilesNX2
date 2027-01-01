@@ -1,5 +1,6 @@
 #pragma once
 #include "core.h"
+#include <functional>
 
 namespace fx {
 
@@ -46,6 +47,9 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err);
 bool trashMoveIn(const string& trashDir, const string& localPath, string& err);
 bool trashRestore(const string& trashDir, const string& itemName, string& err);
 bool trashDeleteItem(const string& trashDir, const string& itemName, string& err);
+// Empty the whole trash as one serialized operation (list + delete under the
+// trash mutex). progress(done,total) returning false aborts (cancellation).
+bool trashEmptyAll(const string& trashDir, string& err, const std::function<bool(int, int)>& progress);
 // Startup upgrade cleanup: migrate legacy trash names, delete orphan
 // .trashinfo sidecars, clear stale cache temp files. User data (settings,
 // trash contents, favorites) is preserved.

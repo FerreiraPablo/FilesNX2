@@ -70,67 +70,94 @@ bool localRename(const string& from, const string& to, string& err) {
     err = trf("Could not move: %s", strerror(errno));
     return false;
 }
-// Idempotent deletion by relative component name: chdir into each folder
-// so no operation ever sees a long full path. (Full-path recursion fails
-// ENAMETOOLONG partway down deep trees — e.g. self-nested folders left in
-// Trash — and deletes nothing.) An already-gone item is success: listings
-// can be stale and jobs/listings run on different threads.
-static bool removeRecRel(const string& name, string& err) {
-    struct stat st;
-    if (stat(name.c_str(), &st) != 0) {
-        if (errno == ENOENT) return true;
-        err = tr("Item not found.");
-        return false;
-    }
-    if (!S_ISDIR(st.st_mode)) {
-        if (unlink(name.c_str()) != 0) {
-            if (errno == ENOENT) return true;
-            err = trf("Could not delete: %s", strerror(errno));
-            return false;
+// Idempotent iterative deletion. Full-path recursion fails ENAMETOOLONG
+// partway down deep trees (e.g. self-nested folders in Trash) and deletes
+// nothing; chdir-relative recursion proved unreliable on this stack. So:
+// explicit post-order stack over full paths, renaming any directory whose
+// path would exceed ~180 chars to a short sibling name (~0, ~1, ...) before
+// descending — paths stay bounded at any depth without cwd tricks.
+// An already-gone item is success: listings can be stale and jobs/listings
+// run on different threads.
+static bool removeTreeDeep(const string& topPath, string& err) {
+    struct Frame { string path; bool expanded; };
+    vector<Frame> stack;
+    stack.push_back({topPath, false});
+    while (!stack.empty()) {
+        Frame fr = stack.back();
+        stack.pop_back();
+        struct stat st;
+        if (!fr.expanded) {
+            if (stat(fr.path.c_str(), &st) != 0) {
+                if (errno == ENOENT) continue; // already gone
+                err = tr("Item not found.");
+                bootLog(("delete: stat failed " + fr.path + ": " + strerror(errno)).c_str());
+                return false;
+            }
+            if (!S_ISDIR(st.st_mode)) {
+                if (unlink(fr.path.c_str()) != 0) {
+                    if (errno == ENOENT) continue;
+                    // Retry via rename-away: stuck entries (I/O errors on the
+                    // original dir entry) often unlink fine under a fresh name.
+                    string alt = fr.path + ".del";
+                    unlink(alt.c_str());
+                    if (rename(fr.path.c_str(), alt.c_str()) == 0 && unlink(alt.c_str()) == 0) continue;
+                    err = trf("Could not delete: %s", strerror(errno));
+                    bootLog(("delete: unlink failed " + fr.path + ": " + strerror(errno)).c_str());
+                    return false;
+                }
+                continue;
+            }
+            vector<string> children;
+            DIR* d = opendir(fr.path.c_str());
+            if (!d) {
+                if (errno == ENOENT) continue;
+                err = trf("Could not open folder: %s", strerror(errno));
+                bootLog(("delete: opendir failed " + fr.path + ": " + strerror(errno)).c_str());
+                return false;
+            }
+            struct dirent* ent;
+            while ((ent = readdir(d)) != nullptr) {
+                string n = ent->d_name;
+                if (n != "." && n != "..") children.push_back(n);
+            }
+            closedir(d);
+            stack.push_back({fr.path, true});
+            for (auto& name : children) {
+                string child = fr.path + "/" + name;
+                // Shorten BEFORE any stat: an overlong path may fail stat
+                // itself (EIO/ENAMETOOLONG from the FS layer), so the rename
+                // must not depend on stat succeeding. Renaming files too is
+                // harmless here — everything in this tree is being deleted.
+                if (child.size() > 180) {
+                    string shortName;
+                    for (int i = 0;; i++) {
+                        shortName = "~" + std::to_string(i);
+                        if (!fileExists(fr.path + "/" + shortName)) break;
+                    }
+                    string renamed = fr.path + "/" + shortName;
+                    if (rename(child.c_str(), renamed.c_str()) == 0) child = renamed;
+                }
+                stack.push_back({child, false});
+            }
+        } else {
+            if (rmdir(fr.path.c_str()) != 0) {
+                if (errno == ENOENT) continue;
+                // Stuck dir entry (I/O error): retry under a fresh sibling name.
+                string alt = fr.path + ".del";
+                unlink(alt.c_str());
+                if (rename(fr.path.c_str(), alt.c_str()) == 0 && rmdir(alt.c_str()) == 0) continue;
+                err = trf("Could not delete folder: %s", strerror(errno));
+                bootLog(("delete: rmdir failed " + fr.path + ": " + strerror(errno)).c_str());
+                return false;
+            }
         }
-        return true;
-    }
-    if (chdir(name.c_str()) != 0) {
-        if (errno == ENOENT) return true;
-        err = trf("Could not open folder: %s", strerror(errno));
-        return false;
-    }
-    vector<string> children;
-    if (DIR* d = opendir(".")) {
-        struct dirent* ent;
-        while ((ent = readdir(d)) != nullptr) {
-            string n = ent->d_name;
-            if (n != "." && n != "..") children.push_back(n);
-        }
-        closedir(d);
-    }
-    bool ok = true;
-    for (auto& ch : children) {
-        if (!removeRecRel(ch, err)) { ok = false; break; }
-    }
-    if (chdir("..") != 0) return false;
-    if (!ok) return false;
-    if (rmdir(name.c_str()) != 0) {
-        if (errno == ENOENT) return true;
-        err = trf("Could not delete folder: %s", strerror(errno));
-        return false;
     }
     return true;
 }
 bool localRemoveRecursive(const string& path, string& err) {
     string base = baseNameOf(path);
     if (base.empty() || base == "." || base == "..") { err = tr("Cannot delete this item."); return false; }
-    string parent = dirNameOf(path);
-    char cwdBuf[1024];
-    bool haveCwd = getcwd(cwdBuf, sizeof(cwdBuf)) != nullptr;
-    if (!parent.empty() && chdir(parent.c_str()) != 0) {
-        if (errno == ENOENT) return true; // parent (and item) already gone
-        err = trf("Could not open folder: %s", strerror(errno));
-        return false;
-    }
-    bool ok = removeRecRel(base, err);
-    if (haveCwd) chdir(cwdBuf);
-    return ok;
+    return removeTreeDeep(path, err);
 }
 
 long long localTotalSize(const string& path) {
@@ -284,13 +311,13 @@ static string trashUniqueName(const string& trashDir, const string& baseIn) {
     return base + " copy";
 }
 
-// Serializes listings across threads (UI, listing worker, job runner):
-// the legacy-name migration renames items+sidecars, which must never race
-// another listing (stale names -> ghost entries / failed deletes).
-static std::mutex g_trashListMutex;
+// Serializes ALL trash operations across threads (UI, listing worker, job
+// runner): listings migrate/rename legacy items, and a delete racing a
+// rename leaves the renamed copy behind as an unremovable orphan. Public
+// trash* functions lock this mutex; *Locked helpers assume it is held.
+static std::mutex g_trashMutex;
 
-bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
-    std::lock_guard<std::mutex> lk(g_trashListMutex);
+static bool trashListLocked(const string& trashDir, vector<Entry>& out, string& err) {
     out.clear();
     DIR* d = opendir(trashDir.c_str());
     if (!d) { err = tr("Trash is unavailable."); return false; }
@@ -347,7 +374,10 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
         // crawl through the whole deleted tree. Trash shows no sizes at all,
         // and folder sizes are not shown anywhere.
         struct stat st;
-        if (stat(joinPath(trashDir, n).c_str(), &st) != 0) continue; // vanished concurrently: never list ghosts
+        if (stat(joinPath(trashDir, n).c_str(), &st) != 0) {
+            unlink(trashSidecar(trashDir, n).c_str()); // orphan sidecar of a vanished item: self-heal
+            continue;
+        }
         e.dir = S_ISDIR(st.st_mode);
         e.size = (long long)st.st_size;
         if (e.mtime == 0) e.mtime = (long long)st.st_mtime;
@@ -356,7 +386,14 @@ bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
     }
     return true;
 }
+
+bool trashList(const string& trashDir, vector<Entry>& out, string& err) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
+    return trashListLocked(trashDir, out, err);
+}
+
 bool trashMoveIn(const string& trashDir, const string& localPath, string& err) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
     ensureDir(trashDir);
     // Trash entries keep their plain original filename (uniquified only on
     // collision) so they stay recognizable everywhere; the .trashinfo
@@ -376,6 +413,7 @@ bool trashMoveIn(const string& trashDir, const string& localPath, string& err) {
     return true;
 }
 bool trashRestore(const string& trashDir, const string& itemName, string& err) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
     TrashMetaInfo meta;
     if (!trashReadMeta(trashDir, itemName, meta) || meta.originalPath.empty()) {
         err = tr("Restore info is missing for this item."); return false;
@@ -389,17 +427,48 @@ bool trashRestore(const string& trashDir, const string& itemName, string& err) {
     unlink(trashSidecar(trashDir, itemName).c_str());
     return true;
 }
-bool trashDeleteItem(const string& trashDir, const string& itemName, string& err) {
+static bool trashDeleteItemLocked(const string& trashDir, const string& itemName, string& err) {
     bool ok = localRemoveRecursive(trashDir + itemName, err);
     if (ok) unlink(trashSidecar(trashDir, itemName).c_str());
     return ok;
 }
 
+bool trashDeleteItem(const string& trashDir, const string& itemName, string& err) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
+    return trashDeleteItemLocked(trashDir, itemName, err);
+}
+
+// Empty the whole trash as one serialized operation (list + delete under
+// the trash mutex, so no listing/migration can rename an item mid-delete
+// and leave it behind). progress returns false to abort (cancellation).
+bool trashEmptyAll(const string& trashDir, string& err, const std::function<bool(int, int)>& progress) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
+    vector<Entry> items;
+    if (!trashListLocked(trashDir, items, err)) return false;
+    bool ok = true;
+    int doneN = 0;
+    for (auto& it : items) {
+        string e2;
+        if (!trashDeleteItemLocked(trashDir, it.path, e2)) {
+            ok = false;
+            if (err.empty()) err = e2;
+            bootLog(("trash: empty failed on " + it.path + ": " + e2).c_str());
+        }
+        doneN++;
+        if (progress && !progress(doneN, (int)items.size())) {
+            err = tr("Cancelled.");
+            return false;
+        }
+    }
+    return ok;
+}
+
 void cleanupOrphanFiles(const string& trashDir, const string& cacheDir) {
+    std::lock_guard<std::mutex> lk(g_trashMutex);
     // 1) Legacy trash-name migration happens inside trashList.
     vector<Entry> items;
     string err;
-    trashList(trashDir, items, err);
+    trashListLocked(trashDir, items, err);
     // 2) Orphan sidecars: a .trashinfo whose data item no longer exists.
     if (DIR* d = opendir(trashDir.c_str())) {
         vector<string> sidecars;
